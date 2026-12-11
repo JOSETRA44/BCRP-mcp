@@ -47,8 +47,10 @@ def check(condition: bool, message: str) -> None:
 
 def executable(name: str) -> str:
     # Console scripts live next to the interpreter in a virtualenv.
-    local = Path(sys.executable).parent / name
-    found = str(local) if local.exists() else shutil.which(name)
+    # Windows installs console scripts as <name>.exe next to the interpreter.
+    candidates = [Path(sys.executable).parent / name, Path(sys.executable).parent / f"{name}.exe"]
+    local = next((c for c in candidates if c.exists()), None)
+    found = str(local) if local is not None else shutil.which(name)
     check(found is not None, f"`{name}` executable is installed")
     return str(found)
 
