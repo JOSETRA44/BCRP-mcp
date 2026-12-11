@@ -10,6 +10,7 @@ here — that would risk the CLI and the MCP tools drifting apart.
 from __future__ import annotations
 
 import argparse
+from typing import Any
 
 from ..cache import DiskCache
 from ..catalog import list_categories, search_catalog
@@ -119,6 +120,7 @@ async def cmd_cache(client: BCRPClient | None, args: argparse.Namespace) -> Comm
     """`cache stats|clear|path` — inspect or wipe the cross-process disk cache."""
     cache = DiskCache(getattr(args, "cache_dir", None))
 
+    data: dict[str, Any]
     if args.cache_action == "path":
         data = {"path": str(cache.dir)}
         rows = [data]

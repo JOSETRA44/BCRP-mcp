@@ -8,7 +8,6 @@ directory, so nothing here can reach the developer's real cache.
 from __future__ import annotations
 
 import json
-import time
 
 import httpx
 import pytest

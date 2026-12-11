@@ -1,10 +1,12 @@
 import asyncio
 import logging
+import re
 import urllib.parse
 from typing import Any
 
 import httpx
 
+from . import __version__
 from .cache import CacheBackend, MemoryCache, cache_key
 from .config import BCRPSettings
 from .exceptions import (
@@ -12,13 +14,22 @@ from .exceptions import (
     BCRPNetworkError,
     BCRPNotFoundError,
     BCRPRateLimitError,
+    BCRPValidationError,
 )
+from .http_client import build_async_client
 from .periods import cache_ttl_for_codes, frequency_for_codes, normalize_request_period
 
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://estadisticas.bcrp.gob.pe/estadisticas/series/api"
-USER_AGENT = "bcrp-mcp/0.1.0 (https://github.com/JOSETRA44/bcrp-mcp)"
+USER_AGENT = f"bcrp-mcp/{__version__} (https://github.com/JOSETRA44/bcrp-mcp)"
+
+# BCRP series codes are alphanumeric (PN01288PM, PD04637PD). Codes and periods
+# come from LLM tool calls and CLI arguments and are spliced into the URL path,
+# so anything else is rejected here, at the one place every request passes:
+# a "/" would add path segments and a "-" would smuggle extra codes past the
+# 10-code limit, since the API itself separates codes with hyphens.
+_SERIES_CODE = re.compile(r"[A-Z0-9]{1,32}")
 
 
 class BCRPClient:
@@ -48,13 +59,12 @@ class BCRPClient:
 
     async def __aenter__(self) -> "BCRPClient":
         if self._http is None:
-            self._http = httpx.AsyncClient(
-                timeout=httpx.Timeout(self._settings.timeout),
+            self._http = build_async_client(
+                timeout=self._settings.timeout,
                 headers={
                     "User-Agent": USER_AGENT,
                     "Accept": "application/json",
                 },
-                follow_redirects=True,
             )
         return self
 
@@ -85,20 +95,26 @@ class BCRPClient:
         Daily periods are rewritten from the documented ``DD-MM-YYYY`` to the
         ``YYYY-M-D`` the API actually honours — see ``periods.py``.
         """
-        codes_str = "-".join(c.strip().upper() for c in series_codes)
-        parts = [BASE_URL, codes_str, "json"]
+        codes = [c.strip().upper() for c in series_codes]
+        for code in codes:
+            if not _SERIES_CODE.fullmatch(code):
+                raise BCRPValidationError(
+                    f"Invalid BCRP series code {code!r}: codes are letters and digits only, "
+                    "e.g. PD04637PD. Pass several codes as separate items, not joined with '-'."
+                )
+        parts = [BASE_URL, "-".join(codes), "json"]
 
         frequency = frequency_for_codes(series_codes)
         start_period = normalize_request_period(start_period, frequency)
         end_period = normalize_request_period(end_period, frequency)
 
         if start_period and end_period:
-            parts.append(urllib.parse.quote(start_period, safe="-./"))
-            parts.append(urllib.parse.quote(end_period, safe="-./"))
+            parts.append(urllib.parse.quote(start_period, safe="-."))
+            parts.append(urllib.parse.quote(end_period, safe="-."))
             parts.append(language)
         elif start_period:
             # Single period — language cannot follow without end period
-            parts.append(urllib.parse.quote(start_period, safe="-./"))
+            parts.append(urllib.parse.quote(start_period, safe="-."))
 
         return "/".join(parts)
 

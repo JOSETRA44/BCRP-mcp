@@ -2,6 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/bcrp-mcp?logo=pypi&logoColor=white)](https://pypi.org/project/bcrp-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/bcrp-mcp?logo=python&logoColor=white)](https://pypi.org/project/bcrp-mcp/)
+[![CI](https://github.com/JOSETRA44/BCRP-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/JOSETRA44/BCRP-mcp/actions/workflows/ci.yml)
 [![Publish](https://github.com/JOSETRA44/BCRP-mcp/actions/workflows/publish.yml/badge.svg)](https://github.com/JOSETRA44/BCRP-mcp/actions/workflows/publish.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -16,6 +17,8 @@ consultar **BCRPData**, la base oficial de estadísticas económicas del
 Permite a clientes MCP y agentes de IA consultar tipos de cambio, tasas de
 interés, reservas internacionales, liquidez, crédito, commodities, bolsa y PBI.
 La API del BCRP es pública: **no se necesita API key ni registro**.
+
+Creado por José Gabriel Huanaco Muñoz ([@JOSETRA44](https://github.com/JOSETRA44)).
 
 ## Instalación inicial
 

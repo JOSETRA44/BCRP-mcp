@@ -1,7 +1,6 @@
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..catalog import list_categories, search_catalog

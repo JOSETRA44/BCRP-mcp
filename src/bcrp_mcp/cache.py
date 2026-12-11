@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,8 +42,18 @@ def cache_key(url: str, method: str = "GET") -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+CACHE_DIR_ENV = "BCRP_CACHE_DIR"
+
+
 def default_cache_dir() -> Path:
-    """Per-user cache directory, resolved by platformdirs."""
+    """Cache directory: ``$BCRP_CACHE_DIR`` if set, else the per-user OS cache dir.
+
+    ``.env.example`` documents the override, and the CLI loads ``.env`` before
+    building its cache, so both the environment and a ``.env`` file work.
+    """
+    override = os.environ.get(CACHE_DIR_ENV, "").strip()
+    if override:
+        return Path(override).expanduser()
     return Path(platformdirs.user_cache_dir(APP_NAME))
 
 

@@ -16,11 +16,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .. import __version__
+from ..cache import DiskCache, MemoryCache
 from ..client import BCRPClient
 from ..config import get_settings
 from ..exceptions import BCRPError, exit_code_for
 from . import commands, describe, output, render, views
-from ..cache import DiskCache, MemoryCache
 from .output import Options
 
 PROG = "bcrp"
@@ -345,7 +345,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "serve":
         from ..server import main as serve_main
 
-        serve_main()
+        # `serve` takes no options of its own; don't let the server re-read
+        # this process's argv (`bcrp serve`) as its own arguments.
+        serve_main([])
         return
 
     render.configure(

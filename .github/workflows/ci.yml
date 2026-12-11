@@ -1,0 +1,116 @@
+# Runs on every push and pull request. Everything here is hermetic: no job
+# calls the real BCRP API, so an outage or block on their side can never turn a
+# pull request red. The live checks live in live-api.yml.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.14"
+  # Matches the "$schema" in server.json; the job below reads it from there.
+  CHECK_JSONSCHEMA_VERSION: "0.40.0"
+  TWINE_VERSION: "6.2.0"
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Ruff
+        run: uv run --locked ruff check --output-format github .
+      - name: Mypy
+        run: uv run --locked mypy
+
+  test:
+    name: Tests (Python ${{ matrix.python }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          # The README documents Windows and macOS installs; the CLI has
+          # Windows-specific console handling.
+          - os: windows-latest
+            python: "3.12"
+          - os: macos-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Run the test suite
+        run: uv run --locked pytest -q
+
+  package:
+    name: Built package works for a real user (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: Build sdist and wheel (wheel is built from the sdist)
+        shell: bash
+        run: uv build
+      - name: Check PyPI rendering of the metadata
+        shell: bash
+        run: uvx "twine==${TWINE_VERSION}" check --strict dist/*
+      - name: Validate server.json against the schema it declares
+        if: runner.os == 'Linux'
+        run: |
+          schema=$(python3 -c 'import json; print(json.load(open("server.json"))["$schema"])')
+          uvx "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" --schemafile "$schema" server.json
+      - name: Install the wheel into a clean virtualenv
+        shell: bash
+        run: |
+          # Fresh resolution from PyPI (not the lockfile): what `pip install
+          # bcrp-mcp` gives a user today.
+          uv venv "$RUNNER_TEMP/smoke" --python 3.12 --no-project
+          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
+      - name: Smoke test the CLI and an MCP handshake over stdio
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          # Regression guard: a bracketed IPv6 NO_PROXY entry used to crash
+          # both entry points at startup (see src/bcrp_mcp/http_client.py).
+          NO_PROXY: "localhost,[::1]"
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then py="$RUNNER_TEMP/smoke/Scripts/python.exe"; else py="$RUNNER_TEMP/smoke/bin/python"; fi
+          "$py" -I "$GITHUB_WORKSPACE/scripts/smoke_installed.py"

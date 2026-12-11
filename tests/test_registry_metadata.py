@@ -76,3 +76,11 @@ def test_every_secret_is_flagged_and_has_no_default(manifest: dict) -> None:
 def test_a_license_file_exists() -> None:
     # Registries refuse to list a server without a detectable licence.
     assert (ROOT / "LICENSE").is_file()
+
+
+def test_runtime_version_matches_the_package() -> None:
+    # `bcrp --version`, `bcrp-mcp --version` and the HTTP User-Agent all read
+    # __version__; a release that bumps only pyproject.toml would misreport.
+    from bcrp_mcp import __version__
+
+    assert __version__ == project_version()

@@ -1,5 +1,7 @@
 [build-system]
-requires = ["hatchling"]
+# hatchling 1.29+ emite metadatos 2.5, que twine 6.2 aún rechaza al
+# validar el paquete; se levanta el techo cuando twine los acepte.
+requires = ["hatchling>=1.27,<1.29"]
 build-backend = "hatchling.build"
 
 [project]
@@ -8,7 +10,7 @@ version = "0.1.0"
 description = "MCP server for the Banco Central de Reserva del Peru (BCRP) statistics API — access macroeconomic data, exchange rates, interest rates, monetary indicators, and more"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "MIT"
 authors = [
     { name = "JOSETRA44", email = "drivearchiver@gmail.com" },
 ]
@@ -21,7 +23,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Financial and Insurance Industry",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -61,8 +62,27 @@ allow-direct-references = true
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
-    "respx>=0.21.0",
+    "ruff>=0.15",
+    "mypy>=1.15",
 ]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "live: calls the real BCRP API; skipped unless BCRP_LIVE=1 (see .github/workflows/live-api.yml)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# Pyflakes + import order + bugbear: rules that catch defects, not style churn.
+select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+warn_unused_ignores = true

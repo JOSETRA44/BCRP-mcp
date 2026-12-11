@@ -198,7 +198,7 @@ def table(
 
     def row_line(values: list[str]) -> str:
         parts = []
-        for value, w, col in zip(values, widths, columns):
+        for value, w, col in zip(values, widths, columns, strict=True):
             text = truncate(value, w)
             parts.append(text.rjust(w) if col.align == "right" else text.ljust(w))
         sep = " " + box["v"] + " "
