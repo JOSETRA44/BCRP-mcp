@@ -57,7 +57,7 @@ def executable(name: str) -> str:
 
 def run(*argv: str) -> str:
     result = subprocess.run(
-        argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False
+        argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False
     )
     check(result.returncode == 0, f"`{' '.join(argv[1:]) or argv[0]}` exits 0 ({result.stderr.strip()[-300:]})")
     return result.stdout
