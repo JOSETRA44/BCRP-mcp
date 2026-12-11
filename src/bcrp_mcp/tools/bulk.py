@@ -93,6 +93,8 @@ async def _fetch_one(
     sem: asyncio.Semaphore,
 ) -> dict:
     async with sem:
+        span_start: str | None
+        span_end: str | None
         if all_history:
             span_start, span_end = full_history_range(frequency_from_code(code))
         else:
@@ -140,7 +142,7 @@ async def iter_series_long(
 
     emitted = 0
     try:
-        for code, task in zip(series_codes, tasks):
+        for code, task in zip(series_codes, tasks, strict=True):
             try:
                 result = await task
             except (BCRPNotFoundError, BCRPAPIError) as exc:

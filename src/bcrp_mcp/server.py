@@ -1,10 +1,12 @@
+import argparse
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
+from . import __version__
 from .client import BCRPClient
 from .config import get_settings
 from .prompts.economic import register_prompts
@@ -60,7 +62,8 @@ No authentication is required. The API is fully public and updated in real time.
 """
 
 
-def create_app() -> FastMCP:
+def create_app(client: BCRPClient | None = None) -> FastMCP:
+    """Build the server. ``client`` is injectable so tests can mock HTTP."""
     settings = get_settings()
 
     logging.basicConfig(
@@ -68,11 +71,11 @@ def create_app() -> FastMCP:
         format="%(levelname)s [%(name)s] %(message)s",
     )
 
-    client = BCRPClient(settings)
+    bcrp = client if client is not None else BCRPClient(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastMCP) -> AsyncIterator[None]:
-        async with client:
+        async with bcrp:
             yield
 
     mcp = FastMCP(
@@ -81,17 +84,36 @@ def create_app() -> FastMCP:
         lifespan=lifespan,
     )
 
-    register_series_tools(mcp, client)
-    register_bulk_tools(mcp, client)
+    register_series_tools(mcp, bcrp)
+    register_bulk_tools(mcp, bcrp)
     register_catalog_tools(mcp)
-    register_macro_tools(mcp, client)
+    register_macro_tools(mcp, bcrp)
     register_resources(mcp)
     register_prompts(mcp)
 
     return mcp
 
 
-def main() -> None:
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    """``--help`` and ``--version`` for people; no arguments for MCP clients.
+
+    Without this, ``bcrp-mcp --help`` silently started the stdio server and sat
+    waiting for JSON-RPC on stdin, which looks like a hang in a terminal.
+    """
+    parser = argparse.ArgumentParser(
+        prog="bcrp-mcp",
+        description=(
+            "MCP server (stdio) for BCRPData, the public statistics API of the "
+            "Banco Central de Reserva del Peru. Run it with no arguments from an "
+            "MCP client configuration; use the `bcrp` command for terminal queries."
+        ),
+    )
+    parser.add_argument("--version", action="version", version=f"bcrp-mcp {__version__}")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    _parse_args(argv)
     load_dotenv()
     app = create_app()
     app.run(transport="stdio")

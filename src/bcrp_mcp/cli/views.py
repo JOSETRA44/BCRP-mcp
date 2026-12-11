@@ -7,6 +7,7 @@ lays it out for a human. Fields that exist purely to steer an LLM (`tip`,
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from .render import (
@@ -55,7 +56,7 @@ def _data_table(series: list[dict[str, Any]], data: list[dict[str, Any]]) -> str
                 code,
                 code,
                 align="right",
-                format=lambda v, d=decimals: fmt_number(v, d),
+                format=partial(fmt_number, decimals=decimals),
             )
         )
     return table(rows, columns)

@@ -57,14 +57,15 @@ def _walk(parser: argparse.ArgumentParser, path: list[str], helps: dict[str, str
     children = _subparser_actions(parser)
     if children:
         commands: list[dict[str, Any]] = []
-        for action in children:
-            sub_helps = {c.dest: (c.help or "") for c in action._get_subactions()}
-            for name, sub in action.choices.items():
+        for subparsers in children:
+            sub_helps = {c.dest: (c.help or "") for c in subparsers._get_subactions()}
+            for name, sub in subparsers.choices.items():
                 commands.extend(_walk(sub, path + [name], sub_helps))
         return commands
 
     name = " ".join(path)
-    arguments, options = [], []
+    arguments: list[dict[str, Any]] = []
+    options: list[dict[str, Any]] = []
     for action in parser._actions:
         if action.dest in _HIDDEN_DESTS or isinstance(action, argparse._HelpAction):
             continue

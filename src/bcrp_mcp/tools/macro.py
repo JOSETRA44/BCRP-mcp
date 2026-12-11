@@ -8,7 +8,7 @@ from pydantic import Field
 from ..catalog import MACRO_SNAPSHOT_SERIES
 from ..client import BCRPClient
 from ..exceptions import BCRPAPIError, BCRPNotFoundError
-from ..formatters import format_single_series_latest, format_latest_response
+from ..formatters import format_latest_response, format_single_series_latest
 
 # ---------------------------------------------------------------------------
 # Core logic — shared by the MCP tool below and by `bcrp_mcp.cli`.
@@ -33,7 +33,7 @@ async def get_macro_snapshot(client: BCRPClient, language: str = "esp") -> dict:
     # Build daily section as a flat list of {code, name, period, value}
     daily_indicators = []
     snapshot_date = None
-    for code, raw in zip(daily_codes, daily_raws):
+    for code, raw in zip(daily_codes, daily_raws, strict=True):
         entry = format_single_series_latest(raw, code)
         daily_indicators.append(entry)
         if snapshot_date is None and entry.get("latest_period"):
