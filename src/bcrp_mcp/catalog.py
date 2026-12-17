@@ -3,6 +3,7 @@
 All codes verified active against the live BCRPData API (June 2026).
 """
 
+import unicodedata
 from typing import Any
 
 CATALOG: dict[str, list[dict[str, str]]] = {
@@ -231,19 +232,25 @@ CATALOG: dict[str, list[dict[str, str]]] = {
     "credit_monthly": [
         {
             "code": "PN00496MM",
-            "name": "Crédito Sector Privado (Millones S/)",
-            "description": "Crédito de las sociedades creadoras de depósito al sector privado",
+            "name": "Crédito Sector Privado en MN (Millones S/)",
+            "description": (
+                "Crédito de las sociedades creadoras de depósito al sector privado en moneda nacional "
+                "(soles), fin de periodo"
+            ),
             "frequency": "monthly",
             "period_format": "YYYY-M",
             "unit": "Millones S/",
         },
         {
             "code": "PN00500MM",
-            "name": "Crédito Sector Privado var% 12 meses",
-            "description": "Variación porcentual anual del crédito al sector privado",
+            "name": "Crédito Sector Privado en ME, var% mensual",
+            "description": (
+                "Variación porcentual mensual del crédito de las sociedades creadoras de depósito "
+                "al sector privado en moneda extranjera (dólares), fin de periodo"
+            ),
             "frequency": "monthly",
             "period_format": "YYYY-M",
-            "unit": "% anual",
+            "unit": "% mensual",
         },
         {
             "code": "PN00505MM",
@@ -317,11 +324,25 @@ MACRO_SNAPSHOT_SERIES: dict[str, list[str]] = {
     ],
     "monthly": [
         "PN00196MM",  # Total liquidity
-        "PN00496MM",  # Private sector credit
+        "PN00496MM",  # Private-sector credit, soles
         "PN00178MM",  # Currency in circulation
-        "PN00500MM",  # Credit growth 12m
+        "PN00500MM",  # Private-sector credit, US$, monthly % change
     ],
 }
+
+
+# Words that carry no meaning in a search; without this, "tipo de cambio"
+# matched every series whose description contains "de".
+_FILLER_WORDS = {
+    "de", "del", "la", "las", "el", "los", "en", "y", "e", "a", "al", "por", "para", "con",
+    "of", "the", "and", "in", "for", "to",
+}
+
+
+def _fold(text: str) -> str:
+    """Lower-case and strip accents, so 'credito' finds 'Crédito'."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
 def search_catalog(
@@ -329,8 +350,15 @@ def search_catalog(
     category: str | None = None,
     frequency: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Search the catalog by keyword, optional category, and optional frequency."""
-    query_lower = query.lower()
+    """Search the catalog by keyword, optional category, and optional frequency.
+
+    Matching ignores case and accents, and every meaningful word of the query
+    must appear (in the name, description, code or category), so adding words
+    narrows the results.
+    """
+    words = [w for w in _fold(query).split() if w not in _FILLER_WORDS]
+    if not words:
+        return []
     results: list[dict[str, Any]] = []
 
     for cat_key, series_list in CATALOG.items():
@@ -341,16 +369,10 @@ def search_catalog(
             if frequency and frequency.lower() not in s.get("frequency", "").lower():
                 continue
 
-            searchable = (
-                s.get("name", "") + " " +
-                s.get("description", "") + " " +
-                s.get("code", "") + " " +
-                cat_key
-            ).lower()
-
-            if query_lower in searchable or any(
-                word in searchable for word in query_lower.split()
-            ):
+            searchable = _fold(
+                " ".join((s.get("name", ""), s.get("description", ""), s.get("code", ""), cat_key))
+            )
+            if all(word in searchable for word in words):
                 results.append({**s, "category": cat_key})
 
     return results

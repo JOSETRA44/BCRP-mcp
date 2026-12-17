@@ -1,12 +1,17 @@
 """Pure formatting functions: raw BCRP JSON → clean AI-friendly dicts.
 
-Design note: The BCRP API reorders series when codes from different categories are combined.
-Values are returned positionally matching the API's config.series array order, which may
-differ from the requested codes order. The 'series' list and 'data[].values' list always
-correspond by position — series[i] describes data[period].values[i].
+Design note: the BCRP API does not keep the requested order when several codes
+share one request (a live request for PN00500MM-PN00178MM-PN00496MM-PN00196MM
+came back in ascending code order), and its body carries series *names* but no
+codes. So a multi-code body cannot be labelled reliably. Callers fetch one code
+per request and combine the bodies with :func:`merge_by_period`; after that,
+``series_codes[i]`` really is ``config.series[i]`` and the positional formatters
+below label every column correctly.
 """
 
 from typing import Any
+
+from .periods import label_to_iso
 
 
 def _safe_float(value: str | None) -> float | None:
@@ -38,6 +43,52 @@ def _detect_frequency(period_name: str) -> str:
         return "annual"
     # Monthly: "Ene.2024", "Dic.2021"
     return "monthly"
+
+
+def merge_by_period(bodies: list[dict[str, Any]]) -> dict[str, Any]:
+    """Combine single-series BCRP bodies into one body, in the given order.
+
+    ``config.series[i]`` and ``periods[p].values[i]`` come from ``bodies[i]``.
+    A period missing from one series is filled with ``"n.d."``, the API's own
+    marker. Periods are sorted chronologically when every label is recognised,
+    and otherwise kept in first-seen order.
+    """
+    series: list[dict[str, Any]] = []
+    rows: dict[str, list[str]] = {}
+    for i, body in enumerate(bodies):
+        raw_series = body.get("config", {}).get("series") or [{}]
+        series.append(raw_series[0])
+        for period in body.get("periods", []):
+            name = period.get("name", "")
+            row = rows.setdefault(name, ["n.d."] * len(bodies))
+            values = period.get("values") or ["n.d."]
+            row[i] = values[0]
+
+    names = list(rows)
+    keys = [label_to_iso(n) for n in names]
+    if all(keys):
+        names = [n for _, n in sorted(zip(keys, names, strict=True))]
+
+    title = bodies[0].get("config", {}).get("title", "") if bodies else ""
+    return {
+        "config": {"title": title, "series": series},
+        "periods": [{"name": n, "values": rows[n]} for n in names],
+    }
+
+
+def trim_padding(data: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop leading/trailing periods where every series is ``n.d.``.
+
+    A full-history request asks for a window far wider than the series, and
+    BCRP answers with one padded row per calendar period. Interior gaps are
+    real data (a holiday, a suspended series) and are kept.
+    """
+    first, last = 0, len(data) - 1
+    while first <= last and not any(v is not None for v in data[first].get("values", [])):
+        first += 1
+    while last >= first and not any(v is not None for v in data[last].get("values", [])):
+        last -= 1
+    return data[first : last + 1]
 
 
 def format_series_response(

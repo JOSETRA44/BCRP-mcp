@@ -15,7 +15,9 @@ from ..periods import label_to_iso
 
 # Published in the describe manifest so an agent knows the columns up front.
 SERIES_ROW_FIELDS = ["period", "date", "<CODE>..."]
-DESCRIBE_ROW_FIELDS = ["code", "name", "decimals", "frequency", "first_available", "last_available"]
+DESCRIBE_ROW_FIELDS = [
+    "code", "name", "decimals", "frequency", "first_available", "last_available", "observations",
+]
 CATALOG_ROW_FIELDS = ["code", "name", "frequency", "unit", "category", "period_format", "description"]
 CATEGORY_ROW_FIELDS = ["id", "series_count", "frequency"]
 MACRO_ROW_FIELDS = ["section", "code", "name", "period", "value"]
@@ -43,16 +45,16 @@ def rows_series(result: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def rows_describe(result: dict[str, Any]) -> list[dict[str, Any]]:
-    """One row per series, with the shared availability block folded in."""
+    """One row per series, each with its own available range."""
     return [
         {
             "code": s.get("code", ""),
             "name": s.get("name", ""),
             "decimals": s.get("decimals"),
-            "frequency": result.get("frequency"),
-            "first_available": result.get("first_available"),
-            "last_available": result.get("last_available"),
-            "total_available_periods": result.get("total_available_periods"),
+            "frequency": s.get("frequency"),
+            "first_available": s.get("first_available"),
+            "last_available": s.get("last_available"),
+            "observations": s.get("observations"),
         }
         for s in result.get("series", [])
     ]

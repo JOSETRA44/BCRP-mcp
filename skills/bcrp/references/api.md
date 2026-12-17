@@ -170,7 +170,9 @@ Browse the full catalog at: https://estadisticas.bcrp.gob.pe/estadisticas/series
 ## Rules and Gotchas
 
 1. **Omit periods to get latest data**: The API returns the most recent available data
-   if no start/end period is specified. For daily series, this is typically ~90 days.
+   if no start/end period is specified: a trailing window of roughly 60 months for monthly
+   series and ~90 observations for daily ones. It is not the series' full history; ask for
+   an explicit wide range (or use `bcrp_describe_series`) to learn where a series starts.
 
 2. **Single period = single-date query**: Providing only `start_period` without `end_period`
    returns data for that single period.
@@ -184,6 +186,11 @@ Browse the full catalog at: https://estadisticas.bcrp.gob.pe/estadisticas/series
    the periods array will be empty.
 
 6. **Daily date separators**: Use hyphens (`01-01-2025`), not slashes.
+
+7. **Several codes come back reordered, without their codes**: a request for
+   `PN00500MM-PN00178MM-PN00496MM-PN00196MM` returned the series in ascending code order,
+   and the body names each series but never states its code. Do not map `values[i]` to
+   the i-th code you typed. The MCP tools avoid this by requesting one code at a time.
 
 ## Period Detection from Response Labels
 

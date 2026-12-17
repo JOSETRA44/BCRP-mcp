@@ -5,26 +5,28 @@ from pydantic import Field
 
 from ..catalog import list_categories, search_catalog
 
+_DESCRIPTION = (
+    "Search the built-in catalog of important BCRP series by keyword.\n\n"
+    "Returns matching series codes, names, descriptions, frequency, units, and\n"
+    "the period format needed to query them with `bcrp_get_series`.\n\n"
+    "**Example queries:**\n"
+    "- 'tipo de cambio' → exchange rate series\n"
+    "- 'tasa referencia' → BCRP policy rate\n"
+    "- 'reservas internacionales' → international reserves\n"
+    "- 'cobre' → copper price\n"
+    "- 'liquidez' → monetary liquidity (M1/M2)\n"
+    "- 'credito' → private sector credit\n"
+    "- 'BVL' → Lima stock exchange index\n"
+    "- 'PBI' → GDP quarterly series\n\n"
+    "Use `bcrp_list_catalog_categories` to see all available categories."
+)
+
 
 def register_catalog_tools(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="bcrp_search_catalog",
-        description=(
-            "Search the built-in catalog of important BCRP series by keyword.\n\n"
-            "Returns matching series codes, names, descriptions, frequency, units, and\n"
-            "the period format needed to query them with `bcrp_get_series`.\n\n"
-            "**Example queries:**\n"
-            "- 'tipo de cambio' → exchange rate series\n"
-            "- 'tasa referencia' → BCRP policy rate\n"
-            "- 'reservas internacionales' → international reserves\n"
-            "- 'cobre' → copper price\n"
-            "- 'liquidez' → monetary liquidity (M1/M2)\n"
-            "- 'credito' → private sector credit\n"
-            "- 'BVL' → Lima stock exchange index\n"
-            "- 'PBI' → GDP quarterly series\n\n"
-            "Use `bcrp_list_catalog_categories` to see all available categories."
-        ),
+        description=_DESCRIPTION,
     )
     async def bcrp_search_catalog(
         query: Annotated[

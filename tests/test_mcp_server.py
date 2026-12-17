@@ -125,3 +125,11 @@ def test_bcrp_serve_does_not_forward_its_argv_to_the_server(monkeypatch) -> None
     monkeypatch.setattr("sys.argv", ["bcrp", "serve"])
     cli_app.main(["serve"])
     assert seen == [[]]
+
+
+def test_the_server_announces_its_own_version_not_the_sdks() -> None:
+    """Clients read serverInfo.version; it used to report the `mcp` SDK's version."""
+    from bcrp_mcp import __version__
+
+    app = create_app(BCRPClient(BCRPSettings()))
+    assert app._mcp_server.create_initialization_options().server_version == __version__

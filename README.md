@@ -196,11 +196,11 @@ uv run bcrp-mcp
 
 | Herramienta | Uso |
 |---|---|
-| `bcrp_get_series` | Obtiene 1–10 series con un rango opcional; deben compartir frecuencia. |
+| `bcrp_get_series` | Obtiene 1–10 series con un rango opcional; deben compartir frecuencia (si no, responde con un error que remite a `bcrp_get_series_long`). |
 | `bcrp_get_latest` | Obtiene los últimos valores de 1–10 series. |
 | `bcrp_get_series_long` | Exporta hasta 50 series en una tabla larga, incluso con frecuencias mixtas. |
-| `bcrp_describe_series` | Consulta nombre, frecuencia y rango disponible de una serie. |
-| `bcrp_search_catalog` | Busca códigos en el catálogo curado de indicadores. |
+| `bcrp_describe_series` | Consulta nombre, frecuencia y el primer y último período con datos de toda la historia de 1–10 series. |
+| `bcrp_search_catalog` | Busca códigos en el catálogo curado; no distingue tildes y exige todas las palabras de la búsqueda. |
 | `bcrp_list_catalog_categories` | Lista las categorías disponibles. |
 | `bcrp_get_macro_snapshot` | Devuelve un resumen de indicadores macroeconómicos clave. |
 
@@ -236,6 +236,24 @@ Los formatos de período dependen de la frecuencia: diario
 `DD-MM-YYYY`, mensual `YYYY-M`, trimestral `YYYY-Q` y anual `YYYY`.
 Las series de una misma consulta deben tener la misma frecuencia, salvo
 `bcrp_get_series_long`.
+
+### Qué conviene saber de la API del BCRP
+
+- **Varias series en una consulta.** Si a la API se le piden varios códigos a
+  la vez, devuelve las series en otro orden (en una prueba real, en orden
+  ascendente de código) y sin decir qué código es cada una. Por eso este
+  servidor pide cada código por separado, en paralelo y con caché, y luego une
+  los resultados por período: cada valor queda bajo su propio código. Una
+  consulta de 10 series son 10 peticiones pequeñas en lugar de una.
+- **Sin rango no hay historia completa.** Sin fechas, la API devuelve solo los
+  últimos ~60 meses o ~90 días. `bcrp series describe` y
+  `bcrp_describe_series` piden toda la historia de cada serie para informar
+  desde cuándo hay datos de verdad; en series diarias largas eso es una
+  descarga mayor (se guarda en caché).
+- **El catálogo es una selección**, no las más de 8 000 series del BCRP. Si no
+  encuentras un indicador (por ejemplo, la inflación aún no está catalogada),
+  búscalo en [BCRPData](https://estadisticas.bcrp.gob.pe/estadisticas/series/)
+  y usa su código directamente.
 
 ## Configuración opcional
 
