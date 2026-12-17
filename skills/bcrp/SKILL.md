@@ -68,14 +68,14 @@ These are the failure modes worth internalizing — the API returns *plausible-l
 output in each case rather than an error.
 
 **Values are positional, not keyed.** A response gives you `series` (metadata) and
-`data[].values` (numbers). `series[i]` describes `data[period].values[i]`. They are
-matched by *index*, never by code. The API also reorders series when you combine codes
-from different categories, so never assume `values[0]` belongs to the first code you
-typed — read it off the `series` array that came back.
+`data[].values` (numbers). `series[i]` describes `data[period].values[i]`. The raw BCRP
+API reorders series when you combine codes in one request, so this server fetches each
+code on its own and merges them: `series[i].code` is the code whose numbers sit in
+`values[i]`. Still read the pairing off `series` rather than assuming your typing order.
 
-**All codes in one call must share a frequency.** Mixing a daily and a monthly code does
-not error; the API just drops the ones that don't match the first series' frequency and
-returns the rest. Split into separate calls per frequency. Maximum 10 codes per call.
+**All codes in one call must share a frequency.** `bcrp_get_series` and
+`bcrp_get_latest` refuse a daily + monthly mix with an error; use `bcrp_get_series_long`
+for mixed frequencies. Maximum 10 codes per call.
 
 **The period format depends on the frequency**, and using the wrong one returns empty
 data rather than an error:
@@ -106,7 +106,8 @@ at. Round to it when reporting; extra digits are noise, not accuracy.
 
 Units are not interchangeable and the series name states them. Watch especially for:
 levels vs. percent-change variants of the same indicator (`PN00496MM` is credit *in
-millions of soles*, `PN00500MM` is its *12-month % change*); copper quoted in US cents
+soles, millions*, while `PN00500MM` is the *monthly % change of credit in dollars*, a
+different currency and a different transformation); copper quoted in US cents
 per pound, not dollars; and reserves in millions of USD. Picking the wrong variant is
 the most common way to produce a confidently wrong chart.
 
@@ -125,8 +126,8 @@ The most commonly requested indicators:
 | `PD04701XD` | Copper price | daily |
 | `PD38026MD` | Lima stock exchange index (BVL) | daily |
 | `PN00196MM` | Total liquidity (M2) | monthly |
-| `PN00496MM` | Private-sector credit | monthly |
-| `PN00500MM` | Credit, 12-month % change | monthly |
+| `PN00496MM` | Private-sector credit, soles | monthly |
+| `PN00500MM` | Private-sector credit, US$, monthly % change | monthly |
 | `PN03503MQ` | Nominal GDP % change (PBI) | quarterly |
 
 `references/series-codes.md` has the full curated catalog by category with units and

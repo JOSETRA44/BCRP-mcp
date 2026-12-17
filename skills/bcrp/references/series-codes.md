@@ -120,13 +120,13 @@ All series in a single request must share the same frequency (max 10 codes).
 
 | Code | Name | Unit |
 |------|------|------|
-| `PN00496MM` | Crédito Sector Privado (Millones S/) | Millones S/ |
-| `PN00500MM` | Crédito Sector Privado var% 12 meses | % anual |
+| `PN00496MM` | Crédito Sector Privado en MN (Millones S/) | Millones S/ |
+| `PN00500MM` | Crédito Sector Privado en ME, var% mensual | % mensual |
 | `PN00505MM` | Crédito Sector Privado en MN (Millones S/) | Millones S/ |
 | `PN00550MM` | Crédito por Tipo de Crédito (Millones S/) | Millones S/ |
 
-- **`PN00496MM`** — Crédito de las sociedades creadoras de depósito al sector privado
-- **`PN00500MM`** — Variación porcentual anual del crédito al sector privado
+- **`PN00496MM`** — Crédito de las sociedades creadoras de depósito al sector privado en moneda nacional (soles), fin de periodo
+- **`PN00500MM`** — Variación porcentual mensual del crédito de las sociedades creadoras de depósito al sector privado en moneda extranjera (dólares), fin de periodo
 - **`PN00505MM`** — Crédito al sector privado en moneda nacional
 - **`PN00550MM`** — Crédito al sector privado desagregado por tipo
 

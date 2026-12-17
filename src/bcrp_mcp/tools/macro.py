@@ -9,6 +9,7 @@ from ..catalog import MACRO_SNAPSHOT_SERIES
 from ..client import BCRPClient
 from ..exceptions import BCRPAPIError, BCRPNotFoundError
 from ..formatters import format_latest_response, format_single_series_latest
+from .series import fetch_aligned
 
 # ---------------------------------------------------------------------------
 # Core logic — shared by the MCP tool below and by `bcrp_mcp.cli`.
@@ -20,11 +21,10 @@ async def get_macro_snapshot(client: BCRPClient, language: str = "esp") -> dict:
     daily_codes = MACRO_SNAPSHOT_SERIES["daily"]
     monthly_codes = MACRO_SNAPSHOT_SERIES["monthly"]
 
-    # Fetch each daily series individually to guarantee correct code→value alignment.
-    # The BCRP API reorders series from different categories in multi-series requests,
-    # so we cannot reliably map codes to positions in a combined call.
+    # Every series is fetched on its own: BCRP reorders series in a multi-code
+    # request, so a combined call cannot be mapped back to codes by position.
     daily_tasks = [client.fetch([code], language=language) for code in daily_codes]
-    monthly_task = client.fetch(monthly_codes, language=language)
+    monthly_task = fetch_aligned(client, monthly_codes, language=language)
 
     *daily_raws, monthly_raw = await asyncio.gather(
         *daily_tasks, monthly_task, return_exceptions=False
@@ -78,9 +78,9 @@ def register_macro_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "- Lima stock market index (BVL)\n\n"
             "**Monthly indicators (last 3 months):**\n"
             "- Total liquidity M2 (millions S/)\n"
-            "- Private sector credit (millions S/)\n"
+            "- Private-sector credit in soles (millions S/)\n"
             "- Currency in circulation (millions S/)\n"
-            "- Credit growth 12-month (%)\n\n"
+            "- Private-sector credit in US dollars, monthly % change\n\n"
             "Use `bcrp_get_series` for custom date ranges or additional series."
         ),
     )

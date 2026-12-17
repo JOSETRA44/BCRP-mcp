@@ -1,18 +1,72 @@
-from typing import Annotated
+import asyncio
+from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BCRPClient
-from ..exceptions import BCRPAPIError, BCRPNotFoundError, BCRPValidationError
-from ..formatters import format_latest_response, format_metadata_only, format_series_response
+from ..exceptions import BCRPAPIError, BCRPFrequencyError, BCRPNotFoundError, BCRPValidationError
+from ..formatters import (
+    _detect_frequency,
+    format_latest_response,
+    format_series_response,
+    merge_by_period,
+    trim_padding,
+)
+from ..periods import frequency_from_code, full_history_range
+
+# How many single-code requests run at once when one call asks for several
+# codes. Small on purpose: BCRP is a public service, not a bulk endpoint.
+FETCH_CONCURRENCY = 4
 
 # ---------------------------------------------------------------------------
 # Core logic — shared by the MCP tools below and by `bcrp_mcp.cli`.
 # Keeping fetch/validate/format here means the CLI and the MCP server can
 # never drift: both transports call the exact same functions.
 # ---------------------------------------------------------------------------
+
+
+def _check_same_frequency(series_codes: list[str]) -> None:
+    """Refuse codes whose suffixes name different frequencies.
+
+    Codes with an unrecognised suffix are let through: the check only stops
+    combinations we know cannot share one period axis.
+    """
+    known = {frequency_from_code(c) for c in series_codes} - {"unknown"}
+    if len(known) > 1:
+        raise BCRPFrequencyError(
+            f"These codes mix frequencies ({', '.join(sorted(known))}): {', '.join(series_codes)}. "
+            "Use bcrp_get_series_long (CLI: `bcrp series export`) for mixed frequencies, "
+            "or make one call per frequency.",
+            hint="Use bcrp_get_series_long / `bcrp series export`, or one call per frequency.",
+        )
+
+
+async def fetch_aligned(
+    client: BCRPClient,
+    series_codes: list[str],
+    start_period: str | None = None,
+    end_period: str | None = None,
+    language: str = "esp",
+) -> dict[str, Any]:
+    """A raw BCRP body whose ``config.series[i]`` really is ``series_codes[i]``.
+
+    BCRP reorders series in a multi-code request and names them without their
+    codes, so each code is fetched on its own (``FETCH_CONCURRENCY`` at a time,
+    each one cached) and the bodies are merged by period.
+    """
+    if len(series_codes) == 1:
+        return await client.fetch(series_codes, start_period, end_period, language)
+
+    sem = asyncio.Semaphore(FETCH_CONCURRENCY)
+
+    async def one(code: str) -> dict[str, Any]:
+        async with sem:
+            return await client.fetch([code], start_period, end_period, language)
+
+    bodies = await asyncio.gather(*(one(code) for code in series_codes))
+    return merge_by_period(list(bodies))
 
 
 async def get_series(
@@ -27,8 +81,9 @@ async def get_series(
         raise BCRPValidationError("Maximum 10 series codes per request.")
     if end_period and not start_period:
         raise BCRPValidationError("Provide start_period when specifying end_period.")
+    _check_same_frequency(series_codes)
 
-    raw = await client.fetch(series_codes, start_period, end_period, language)
+    raw = await fetch_aligned(client, series_codes, start_period, end_period, language)
     result = format_series_response(raw, series_codes)
     if result.get("count", 0) == 0:
         return {
@@ -51,9 +106,35 @@ async def get_latest(
     """Fetch the most recent `n_periods` data points for 1-10 same-frequency series."""
     if len(series_codes) > 10:
         raise BCRPValidationError("Maximum 10 series codes per request.")
+    _check_same_frequency(series_codes)
 
-    raw = await client.fetch(series_codes, language=language)
+    raw = await fetch_aligned(client, series_codes, language=language)
     return format_latest_response(raw, series_codes, n_periods)
+
+
+async def _describe_one(client: BCRPClient, code: str, language: str) -> dict[str, Any]:
+    """Name and real available range of one series.
+
+    A request without a range only returns BCRP's trailing window (about 60
+    months or 97 days), so the series' whole history is requested instead and
+    the ``n.d.`` padding BCRP adds at both ends is trimmed.
+    """
+    start, end = full_history_range(frequency_from_code(code))
+    raw = await client.fetch([code], start, end, language)
+    formatted = format_series_response(raw, [code])
+    data = trim_padding(formatted.get("data", []))
+
+    meta = formatted["series"][0] if formatted.get("series") else {"code": code.upper()}
+    entry: dict[str, Any] = {
+        **meta,
+        "frequency": _detect_frequency(data[0]["period"]) if data else frequency_from_code(code),
+        "periods": len(data),
+        "observations": sum(1 for p in data if p["values"] and p["values"][0] is not None),
+    }
+    if data:
+        entry["first_available"] = data[0]["period"]
+        entry["last_available"] = data[-1]["period"]
+    return {"title": formatted.get("title", ""), "series": entry}
 
 
 async def describe_series(
@@ -61,12 +142,32 @@ async def describe_series(
     series_codes: list[str],
     language: str = "esp",
 ) -> dict:
-    """Fetch metadata only (name, frequency, date range) for 1-10 series."""
+    """Name, frequency and real available range of 1-10 series (any mix of frequencies)."""
     if len(series_codes) > 10:
         raise BCRPValidationError("Maximum 10 series codes per request.")
 
-    raw = await client.fetch(series_codes, language=language)
-    return format_metadata_only(raw, series_codes)
+    sem = asyncio.Semaphore(FETCH_CONCURRENCY)
+
+    async def one(code: str) -> dict[str, Any]:
+        async with sem:
+            return await _describe_one(client, code, language)
+
+    described = await asyncio.gather(*(one(code) for code in series_codes))
+    series = [d["series"] for d in described]
+    frequencies = {s["frequency"] for s in series}
+
+    result: dict[str, Any] = {
+        "title": described[0]["title"],
+        "frequency": frequencies.pop() if len(frequencies) == 1 else "mixed",
+        "series": series,
+    }
+    if len(series) == 1:
+        # One series: lift its range to the top level, where it always was.
+        only = series[0]
+        result["first_available"] = only.get("first_available")
+        result["last_available"] = only.get("last_available")
+        result["total_available_periods"] = only["periods"]
+    return {k: v for k, v in result.items() if v not in (None, "", [], {})}
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +193,8 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "**Important:** All series in one call must have the same frequency (all daily, all monthly, etc.).\n"
             "Need MORE than 10 series, or a mix of frequencies? Use `bcrp_get_series_long`\n"
             "instead — up to 50 codes of any frequencies, returned as one tidy long table.\n\n"
-            "Responses are cached on disk between calls, so repeating a query is free.\n"
+            "Several codes are fetched one by one and merged, so each value is always under\n"
+            "its own code. Responses are cached, so repeating a query is cheap.\n"
             "An empty `series` list means the code is valid but has no data in that range,\n"
             "not that the code is wrong — check it with `bcrp_describe_series`.\n\n"
             "**Example codes:** PD04637PD (exchange rate), PD12301MD (policy rate), "
@@ -155,7 +257,7 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "today's exchange rate, the current policy rate. Use `bcrp_get_series` for a\n"
             "specific historical window, and `bcrp_get_series_long` for many series at once\n"
             "or mixed frequencies.\n\n"
-            "Results are cached on disk; `n_periods` accepts 1–50 and defaults to 5.\n\n"
+            "Results are cached; `n_periods` accepts 1–50 and defaults to 5.\n\n"
             "**Example codes:**\n"
             "- Daily rates/prices: PD04637PD, PD12301MD, PD04650MD, PD04701XD\n"
             "- Monthly monetary: PN00196MM, PN00496MM, PN00178MM\n"
@@ -195,8 +297,11 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
     @mcp.tool(
         name="bcrp_describe_series",
         description=(
-            "Get metadata about 1–10 BCRP series without fetching all data points.\n\n"
-            "Returns series names, frequency, decimal precision, and available date range.\n"
+            "Get metadata about 1–10 BCRP series (frequencies may be mixed).\n\n"
+            "Returns, per series: name, frequency, decimal precision, the first and last\n"
+            "period with data in its whole published history, and how many periods carry\n"
+            "a value. It downloads each series' full history once (then cached), so it is\n"
+            "slower than `bcrp_get_latest` on long daily series.\n"
             "Use this to verify series codes exist and understand what they measure before\n"
             "fetching large date ranges with `bcrp_get_series`."
         ),

@@ -84,6 +84,10 @@ def create_app(client: BCRPClient | None = None) -> FastMCP:
         lifespan=lifespan,
     )
 
+    # FastMCP has no version argument and would announce the `mcp` SDK's own
+    # version in serverInfo; report this package's, as server.json does.
+    mcp._mcp_server.version = __version__
+
     register_series_tools(mcp, bcrp)
     register_bulk_tools(mcp, bcrp)
     register_catalog_tools(mcp)

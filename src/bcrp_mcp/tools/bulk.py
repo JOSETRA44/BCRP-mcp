@@ -24,7 +24,7 @@ from pydantic import Field
 
 from ..client import BCRPClient
 from ..exceptions import BCRPAPIError, BCRPNotFoundError, BCRPValidationError
-from ..formatters import format_series_response
+from ..formatters import format_series_response, trim_padding
 from ..periods import frequency_from_code, full_history_range, label_to_iso
 from .series import get_series
 
@@ -32,21 +32,6 @@ MAX_EXPORT_CODES = 50
 DEFAULT_MAX_ROWS = 1000
 
 ProgressFn = Callable[[str], None]
-
-
-def _trim_padding(data: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop leading/trailing periods where every series is ``n.d.``.
-
-    A full-history request asks for a window far wider than the series, and
-    BCRP answers with one padded row per calendar period. Interior gaps are
-    real data (a holiday, a suspended series) and are kept.
-    """
-    first, last = 0, len(data) - 1
-    while first <= last and not any(v is not None for v in data[first].get("values", [])):
-        first += 1
-    while last >= first and not any(v is not None for v in data[last].get("values", [])):
-        last -= 1
-    return data[first : last + 1]
 
 
 async def get_series_full(
@@ -60,7 +45,7 @@ async def get_series_full(
     start, end = full_history_range(frequency)
 
     result = await get_series(client, series_codes, start, end, language)
-    data = _trim_padding(result.get("data", []))
+    data = trim_padding(result.get("data", []))
 
     truncated = False
     if max_rows is not None and len(data) > max_rows:
@@ -152,7 +137,7 @@ async def iter_series_long(
                     on_progress(f"skipped {code}: {exc}")
                 continue
 
-            data = _trim_padding(result.get("data", [])) if all_history else result.get("data", [])
+            data = trim_padding(result.get("data", [])) if all_history else result.get("data", [])
             for point in data:
                 values = point.get("values") or [None]
                 value = values[0]

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import re
 import urllib.parse
@@ -8,7 +9,7 @@ import httpx
 
 from . import __version__
 from .cache import CacheBackend, MemoryCache, cache_key
-from .config import BCRPSettings
+from .config import BCRPSettings, get_settings
 from .exceptions import (
     BCRPAPIError,
     BCRPNetworkError,
@@ -44,11 +45,11 @@ class BCRPClient:
 
     def __init__(
         self,
-        settings: BCRPSettings,
+        settings: BCRPSettings | None = None,
         cache: CacheBackend | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        self._settings = settings
+        self._settings = settings if settings is not None else get_settings()
         self._cache: CacheBackend = cache if cache is not None else MemoryCache()
         self._http: httpx.AsyncClient | None = http_client
         self._owns_http = http_client is None
@@ -172,11 +173,7 @@ class BCRPClient:
                         "Verify the series codes exist at https://estadisticas.bcrp.gob.pe"
                     )
 
-                try:
-                    data: dict[str, Any] = response.json()
-                except Exception as exc:
-                    raise BCRPAPIError(f"Unexpected response format from BCRP API: {text[:100]}") from exc
-                return data
+                return self._parse_body(text)
 
             if response.status_code in (503, 429, 500):
                 wait = 2 ** (attempt + 1)
@@ -189,6 +186,24 @@ class BCRPClient:
             raise self._status_error(response.status_code, response.text)
 
         raise last_error or BCRPAPIError("Request failed after retries")
+
+    @staticmethod
+    def _parse_body(text: str) -> dict[str, Any]:
+        """Decode the JSON body, ignoring anything BCRP appends after it.
+
+        BCRP's PHP front end can print a debug notice *after* a complete JSON
+        body (seen on 2026-12-12, raised by its User-Agent parser). The data is
+        intact, so the leading JSON object is kept and the trailer dropped.
+        """
+        try:
+            data, end = json.JSONDecoder().raw_decode(text)
+        except ValueError as exc:
+            raise BCRPAPIError(f"Unexpected response format from BCRP API: {text[:100]}") from exc
+        if not isinstance(data, dict):
+            raise BCRPAPIError(f"Unexpected response format from BCRP API: {text[:100]}")
+        if text[end:].strip():
+            logger.warning("Ignored %d bytes BCRP sent after the JSON body", len(text) - end)
+        return data
 
     @staticmethod
     def _status_error(status_code: int, body: str) -> BCRPAPIError:

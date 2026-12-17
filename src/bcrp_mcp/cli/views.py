@@ -13,7 +13,6 @@ from typing import Any
 from .render import (
     Column,
     fmt_number,
-    kv_block,
     legend,
     meta,
     note,
@@ -98,19 +97,18 @@ def render_describe(result: dict[str, Any]) -> None:
                 series,
                 [
                     Column("code", "Code", max_width=12),
-                    Column("name", "Name", max_width=70),
-                    Column("decimals", "Dec", align="right"),
+                    Column("name", "Name", max_width=60),
+                    Column("frequency", "Freq", max_width=10),
+                    Column("first_available", "First", max_width=10),
+                    Column("last_available", "Last", max_width=10),
+                    Column("observations", "Obs", align="right"),
                 ],
             )
         )
-
-    section("Availability")
-    kv_block([
-        ("Frequency", result.get("frequency") or placeholder()),
-        ("First period", result.get("first_available") or placeholder()),
-        ("Last period", result.get("last_available") or placeholder()),
-        ("Total periods", str(result.get("total_available_periods", placeholder()))),
-    ])
+    note(
+        "Ranges cover each series' whole published history; "
+        "Obs counts periods with a value (gaps excluded)."
+    )
 
 
 def render_catalog_search(result: dict[str, Any]) -> None:

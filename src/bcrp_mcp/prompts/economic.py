@@ -85,8 +85,8 @@ Llama a `bcrp_get_series` con:
 ```
 
 **Series:**
-- `PN00496MM` — Saldo de crédito (millones S/)
-- `PN00500MM` — Crecimiento % anual del crédito
+- `PN00496MM` — Saldo de crédito en soles (millones S/)
+- `PN00500MM` — Crédito en dólares, var% mensual
 
 ---
 
@@ -215,7 +215,7 @@ Un cobre alto fortalece el sol; un petróleo alto lo debilita.
 }}
 ```
 
-- `PN00496MM` — Crédito total sector privado
+- `PN00496MM` — Crédito al sector privado en soles
 - `PN00505MM` — Crédito en MN (soles)
 
 La diferencia indica el crédito en ME (dólares) — proxy de dolarización.
