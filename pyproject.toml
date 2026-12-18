@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bcrp-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server for the Banco Central de Reserva del Peru (BCRP) statistics API — access macroeconomic data, exchange rates, interest rates, monetary indicators, and more"
 readme = "README.md"
 requires-python = ">=3.11"
