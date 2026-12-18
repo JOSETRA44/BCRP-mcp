@@ -1,6 +1,6 @@
 {
   "name": "bcrp-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One-command installer for the BCRP MCP server, the `bcrp` CLI, and the `bcrp` agent skill — Peruvian central bank (BCRPData) economic data for AI agents.",
   "bin": {
     "bcrp-mcp": "bin/install.js"

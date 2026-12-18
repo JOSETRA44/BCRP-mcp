@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.JOSETRA44/bcrp-mcp",
   "title": "BCRP (Peru central bank)",
-  "description": "Peruvian macro series from BCRPData: exchange rates, inflation, GDP, reserves and interest rates.",
-  "version": "0.1.0",
+  "description": "Peruvian macro series from BCRPData: exchange rates, GDP, reserves and interest rates.",
+  "version": "0.1.1",
   "websiteUrl": "https://github.com/JOSETRA44/bcrp-mcp#readme",
   "repository": {
     "url": "https://github.com/JOSETRA44/bcrp-mcp",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "bcrp-mcp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
