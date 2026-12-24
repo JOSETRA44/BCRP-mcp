@@ -38,11 +38,15 @@ Only `{series_codes}` is required. All other parameters are optional.
 
 | Frequency | Format | Examples |
 |-----------|--------|---------|
-| **Daily** | `DD-MM-YYYY` | `01-01-2025`, `30-06-2025` |
+| **Daily** | `YYYY-M-D` | `2025-1-1`, `2025-6-30` |
 | **Monthly** | `YYYY-M` | `2024-1` (Jan), `2024-12` (Dec) |
 | **Quarterly** | `YYYY-Q` | `2024-1` (Q1), `2024-4` (Q4) |
 | **Annual** | `YYYY` | `2024`, `2020` |
 | **Weekly** | `YYYY-W` | `2024-1` (week 1) |
+
+BCRP's own documentation gives daily periods as `DD-MM-YYYY`, but the API answers such a
+range with every value `n.d.` (checked 2026-12-24); it honours `YYYY-M-D`. The MCP tools
+accept the documented `DD-MM-YYYY` and rewrite it.
 
 **Important:** All series in a single request must have the same frequency.
 If mixed frequencies are provided, only data matching the first series' frequency is returned.
@@ -69,10 +73,10 @@ If mixed frequencies are provided, only data matching the first series' frequenc
 }
 ```
 
-**Period label formats by frequency:**
-- Monthly: `Ene.2024`, `Feb.2024`, `Dic.2025`
-- Quarterly: `T1.2024`, `T4.2025`
-- Daily: `01.Ene.24`, `30.Jun.26`
+**Period label formats by frequency** (Spanish / with `language=ing`):
+- Monthly: `Ene.2024`, `Dic.2025` / `Jan.2024`, `Dec.2025`
+- Quarterly: `T1.24`, `T4.25` / `Q1.24`, `Q4.25`
+- Daily: `01.Ene.24`, `30.Jun.26` / `01.Jan.24`, `30.Jun.26`
 - Annual: `2024`
 
 `n.d.` in values means no data (not available) for that period.
@@ -83,13 +87,13 @@ If mixed frequencies are provided, only data matching the first series' frequenc
 # Single monthly series, all available data
 /api/PN00196MM/json
 
-# Two daily series, date range
-/api/PD04637PD-PD12301MD/json/01-01-2024/30-06-2025/esp
+# Two daily series, date range (YYYY-M-D; DD-MM-YYYY returns only n.d.)
+/api/PD04637PD-PD12301MD/json/2024-1-1/2025-6-30/esp
 
 # Five monthly series, year range, English
 /api/PN00496MM-PN00500MM/json/2020-1/2025-12/ing
 
-# Quarterly GDP series
+# Quarterly nominal GDP and money growth
 /api/PN03503MQ-PN03501MQ/json/2020-1/2025-4/esp
 
 # Ten monthly series (maximum)
@@ -109,12 +113,21 @@ series=PN00196MM-PN00178MM&formato=json&fechaini=2024-1&fechafin=2024-12&idioma=
 
 ## Error Handling
 
-The API returns an **empty HTML page** (not an error code) when:
-- A series code does not exist
-- No data exists in the requested period range
-- Mixed-frequency series are requested (only matching ones returned)
+The API answers HTTP 200 in every case below; none of them is an error status.
+Observed on 2026-12-24:
 
-Always check that `periods` array is non-empty before processing results.
+- **Unknown code**: an HTML page from BCRP's CDN (Imperva), or a JSON body whose
+  `config` is broken (`"config": { ] }`), e.g. for a withdrawn series.
+- **The same HTML page, now and then, for a valid code**: 2 answers in 24 for
+  `PN03503MQ`. Ask again before concluding the code does not exist.
+- **Range with no data, reversed range, or unparseable periods**: valid JSON with
+  `"periods": []`.
+- **A period of the wrong frequency**: anything from that HTML page to the series'
+  whole history, or a shorter range (`2024-3` on a daily code means 1 March).
+
+The MCP tools turn these into typed errors: `[not_found]` for an unknown code (after
+two quick retries), `[usage]` for a reversed or malformed range, checked before any
+request is made.
 
 ## Rate Limits
 
@@ -125,7 +138,7 @@ BCRPData does not publish official rate limits. For respectful usage:
 
 ## Finding Series Codes
 
-The BCRP has 8,000+ monthly series, 2,700+ quarterly, and 800+ daily.
+BCRPData holds thousands of series; this server's catalog lists a curated few.
 Browse the full catalog at: https://estadisticas.bcrp.gob.pe/estadisticas/series/
 """
 
@@ -138,9 +151,17 @@ PERIOD_FORMAT_GUIDE = """\
 |-----------|-------------|---------------------------|---------------|
 | Daily | `DD-MM-YYYY` | `01.Ene.25`, `24.Jun.26` | `01-06-2025` |
 | Monthly | `YYYY-M` | `Ene.2024`, `Dic.2025` | `2024-1` |
-| Quarterly | `YYYY-Q` | `T1.2024`, `T4.25` | `2024-3` |
+| Quarterly | `YYYY-Q` | `T1.24`, `T4.25` (English: `Q1.24`) | `2024-3` |
 | Annual | `YYYY` | `2024` | `2024` |
-| Weekly | `YYYY-W` | `Sem.1.2024` | `2024-1` |
+| Weekly | `YYYY-W` (not verified against a live weekly series) | `Sem.1.2024` | `2024-1` |
+
+**A bare year works for daily, monthly, quarterly and annual series**: `2024` as start means its first period
+(1 Jan, January or Q1) and as end its last one. That is the way to give one range to
+`bcrp_get_series_long` when the codes mix frequencies.
+
+**A period that does not fit the series' frequency is refused** with a `[usage]` error
+(`2024-3` for a daily code, `01-01-2024` for a monthly one), and so is a range whose end
+comes before its start. The API itself would answer these with wrong or empty data.
 
 ## Monthly Period Numbers
 
@@ -186,7 +207,7 @@ PERIOD_FORMAT_GUIDE = """\
 5. **Daily out-of-range**: If the date range has no trading days (e.g., weekend-only range),
    the periods array will be empty.
 
-6. **Daily date separators**: Use hyphens (`01-01-2025`), not slashes.
+6. **Daily date separators**: Hyphens (`01-01-2025`) or slashes (`01/01/2025`) both work.
 
 7. **Several codes come back reordered, without their codes**: a request for
    `PN00500MM-PN00178MM-PN00496MM-PN00196MM` returned the series in ascending code order,
@@ -198,7 +219,7 @@ PERIOD_FORMAT_GUIDE = """\
 When the API returns data, the `name` field of each period indicates the actual frequency:
 - `01.Ene.25` → daily (format: DD.Mon.YY)
 - `Ene.2024` → monthly (format: Mon.YYYY)
-- `T1.2024` or `T4.25` → quarterly (format: TQ.YYYY or TQ.YY)
+- `T1.2024` or `T4.25` → quarterly (format: TQ.YYYY or TQ.YY; `Q1.24` in English)
 - `2024` → annual
 """
 
@@ -236,7 +257,7 @@ def register_resources(mcp: FastMCP) -> None:
         description=(
             "Curated catalog of important BCRP series organized by category: "
             "exchange rates, interest rates, international reserves, liquidity, "
-            "credit, financial markets, commodities, and GDP. "
+            "credit, financial markets, commodities, and quarterly money/nominal-GDP growth. "
             "Each entry includes the series code, name, description, unit, and period format."
         ),
         mime_type="text/markdown",
@@ -245,7 +266,8 @@ def register_resources(mcp: FastMCP) -> None:
         lines = [
             "# BCRP Series Catalog",
             "",
-            "Curated catalog of commonly used BCRP series codes, verified active (June 2026).",
+            "Curated catalog of commonly used BCRP series codes. Each name is the one the",
+            "BCRPData API returns for that code (checked 2026-12-24).",
             "Use codes with `bcrp_get_series`, `bcrp_get_latest`, or `bcrp_describe_series`.",
             "",
         ]
@@ -274,7 +296,7 @@ def register_resources(mcp: FastMCP) -> None:
             "",
             "## Finding More Series",
             "",
-            "The BCRP full database has 8,000+ monthly series, 2,700+ quarterly, and 800+ daily.",
+            "BCRPData holds thousands more series than this catalog lists.",
             "Browse all series at: https://estadisticas.bcrp.gob.pe/estadisticas/series/",
             "",
             "Use `bcrp_search_catalog` to search this catalog by keyword.",

@@ -14,11 +14,17 @@ from .exceptions import (
     BCRPAPIError,
     BCRPNetworkError,
     BCRPNotFoundError,
+    BCRPPeriodError,
     BCRPRateLimitError,
     BCRPValidationError,
 )
 from .http_client import build_async_client
-from .periods import cache_ttl_for_codes, frequency_for_codes, normalize_request_period
+from .periods import (
+    cache_ttl_for_codes,
+    frequency_for_codes,
+    normalize_request_period,
+    period_order_key,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +37,17 @@ USER_AGENT = f"bcrp-mcp/{__version__} (https://github.com/JOSETRA44/bcrp-mcp)"
 # a "/" would add path segments and a "-" would smuggle extra codes past the
 # 10-code limit, since the API itself separates codes with hyphens.
 _SERIES_CODE = re.compile(r"[A-Z0-9]{1,32}")
+
+# What BCRP sends for a code it has no series for: a body whose "config" object
+# is broken JSON (``"config": { ] }``), with or without empty periods.
+_NO_SERIES_BODY = re.compile(r'^\{\s*"config"\s*:\s*\{\s*\]')
+
+# BCRP answers an unknown code with an HTML page (its CDN's, Imperva), but the
+# same CDN also sends that page now and then for a valid code: 2 answers in 24
+# for PN03503MQ on 2026-12-24. So an HTML answer is asked again this many
+# times, shortly, before it is reported as "not found".
+HTML_RETRIES = 2
+HTML_RETRY_DELAY = 0.5
 
 
 class BCRPClient:
@@ -107,7 +124,19 @@ class BCRPClient:
 
         frequency = frequency_for_codes(series_codes)
         start_period = normalize_request_period(start_period, frequency)
-        end_period = normalize_request_period(end_period, frequency)
+        end_period = normalize_request_period(end_period, frequency, end=True)
+        if (
+            start_period
+            and end_period
+            and frequency in ("daily", "monthly", "quarterly", "annual")
+            and period_order_key(start_period) > period_order_key(end_period)
+        ):
+            # BCRP answers a reversed range with an empty series, as if there
+            # were no data.
+            raise BCRPPeriodError(
+                f"The range ends before it starts ({start_period} > {end_period}).",
+                hint="Swap start_period and end_period.",
+            )
 
         if start_period and end_period:
             parts.append(urllib.parse.quote(start_period, safe="-."))
@@ -166,11 +195,21 @@ class BCRPClient:
             if response.status_code == 200:
                 text = response.text.strip()
 
-                # BCRP returns HTML for invalid/empty series — detect this
                 if text.startswith("<!DOCTYPE") or text.startswith("<html"):
+                    if attempt < min(self._settings.max_retries, HTML_RETRIES):
+                        logger.info("BCRP answered HTML for %s; asking again", url)
+                        await asyncio.sleep(HTML_RETRY_DELAY * (attempt + 1))
+                        continue
                     raise BCRPNotFoundError(
-                        f"Series not found or returned no data: {', '.join(series_codes)}. "
-                        "Verify the series codes exist at https://estadisticas.bcrp.gob.pe"
+                        f"No BCRP series {', '.join(series_codes)}: the API answered "
+                        f"{attempt + 1} time(s) with an HTML page instead of data, which is "
+                        "how it answers an unknown code. Verify the code at "
+                        "https://estadisticas.bcrp.gob.pe"
+                    )
+                if _NO_SERIES_BODY.match(text):
+                    raise BCRPNotFoundError(
+                        f"No BCRP series {', '.join(series_codes)}: the API answered without "
+                        "any series metadata (the code does not exist or was withdrawn)."
                     )
 
                 return self._parse_body(text)

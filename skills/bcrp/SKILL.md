@@ -4,7 +4,7 @@ description: >-
   Get real Peruvian economic data from BCRPData, the Banco Central de Reserva del Perú's
   official statistics database — exchange rates (USD/PEN, sol, dólar), the BCRP policy
   rate (tasa de referencia), inflation, GDP (PBI), international reserves (RIN), monetary
-  liquidity (M1/M2), private-sector credit, copper/gold/oil prices, and the BVL index.
+  liquidity (total, in dollars, currency in circulation), private-sector credit, copper/gold/oil prices, and the BVL index.
   Use this skill whenever the user asks about Peru's economy, the Peruvian sol, the BCRP,
   Peruvian interest rates, tipo de cambio, reservas, or any Peruvian macroeconomic
   indicator or time series — including when they just say "how much is the dollar in
@@ -48,11 +48,11 @@ underlying API is a plain public GET — see `references/api.md` to call it dire
 
 1. **Find the code.** Search the catalog by keyword rather than guessing a code —
    invented codes fail with a "not found" error, and the code format (`PD04637PD`) is
-   not guessable. The catalog covers ~35 of the most-used series; the full database has
-   8,000+ monthly, 2,700+ quarterly and 800+ daily series browsable at
+   not guessable. The catalog covers 35 of the most-used series, each under the name the
+   API itself gives it; BCRPData holds thousands more, browsable at
    <https://estadisticas.bcrp.gob.pe/estadisticas/series/>.
 2. **Describe before fetching a long range.** `describe` returns the frequency and the
-   real first/last available period without pulling every data point. This tells you
+   real first/last available period (it reads the full history once, then caches it). This tells you
    which period format to use and stops you requesting years that don't exist.
 3. **Fetch.** Use `latest` for "what is it now", `get` with a range for history.
 4. **Report the period alongside the value.** These series are revised and published on
@@ -77,18 +77,20 @@ code on its own and merges them: `series[i].code` is the code whose numbers sit 
 `bcrp_get_latest` refuse a daily + monthly mix with an error; use `bcrp_get_series_long`
 for mixed frequencies. Maximum 10 codes per call.
 
-**The period format depends on the frequency**, and using the wrong one returns empty
-data rather than an error:
+**The period format depends on the frequency.** The raw API answers a wrong one with
+empty or wrong data; this server refuses it with a `[usage]` error instead, and so a
+reversed range. A bare year (`2024`) works at every frequency and is the way to give one
+range to `bcrp_get_series_long` across mixed frequencies:
 
 | Frequency | You send | Example | Comes back as |
 |-----------|----------|---------|---------------|
 | Daily | `DD-MM-YYYY` | `01-06-2025` | `01.Jun.25` |
 | Monthly | `YYYY-M` | `2024-1` | `Ene.2024` |
-| Quarterly | `YYYY-Q` | `2024-3` | `T3.2024` |
+| Quarterly | `YYYY-Q` | `2024-3` | `T3.24` (`Q3.24` in English) |
 | Annual | `YYYY` | `2024` | `2024` |
 
-Do **not** zero-pad month numbers — `2024-1`, never `2024-01`. Daily dates use hyphens
-and are day-first. Month labels come back as Spanish abbreviations (Ene, Abr, Ago, Dic).
+Write months unpadded (`2024-1`; `2024-01` is accepted and rewritten). Daily dates are
+day-first. Month labels come back as Spanish abbreviations (Ene, Abr, Ago, Dic).
 
 **Missing values are real.** `n.d.` in the raw API (surfaced as `null`/`—`) means the
 figure wasn't published for that period — a market holiday, or a not-yet-released month.
@@ -96,7 +98,7 @@ Skip those points; don't read them as zero, and don't treat the last row as curr
 its value is null.
 
 **Omitting the date range does not mean "all history."** It returns the most recent
-window (~90 points for daily series). To get history, pass an explicit range — and get
+window (~90 points for daily series, 60 months, 20 quarters, 10 years). To get history, pass an explicit range — and get
 the range from `describe` first so you don't request periods that predate the series.
 
 ## Reading the numbers correctly
@@ -125,7 +127,7 @@ The most commonly requested indicators:
 | `PD04650MD` | Net international reserves (RIN) | daily |
 | `PD04701XD` | Copper price | daily |
 | `PD38026MD` | Lima stock exchange index (BVL) | daily |
-| `PN00196MM` | Total liquidity (M2) | monthly |
+| `PN00196MM` | Total liquidity at constant exchange rate | monthly |
 | `PN00496MM` | Private-sector credit, soles | monthly |
 | `PN00500MM` | Private-sector credit, US$, monthly % change | monthly |
 | `PN03503MQ` | Nominal GDP % change (PBI) | quarterly |
@@ -139,7 +141,7 @@ stays current with the installed version.
 
 Peruvian macro questions usually have a standard framing worth following:
 
-- **Inflation / monetary policy**: pair the policy rate with liquidity (M2) and credit
+- **Inflation / monetary policy**: pair the policy rate with total liquidity and credit
   growth. The BCRP targets inflation in a 1–3% range, so read the rate path against it.
 - **Exchange rate**: pair USD/PEN with international reserves — BCRP intervenes to smooth
   volatility, so reserve movements explain rate movements.

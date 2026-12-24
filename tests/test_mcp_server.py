@@ -42,13 +42,13 @@ EXPECTED_RESOURCES = {"bcrp://api-guide", "bcrp://period-formats", "bcrp://serie
 
 
 @asynccontextmanager
-async def mcp_session():
+async def mcp_session(handler=None):
     # A context manager rather than an async fixture: the SDK's task groups
     # must be entered and exited in the same task, which pytest-asyncio
     # fixtures do not guarantee.
     http = httpx.AsyncClient(
         transport=httpx.MockTransport(
-            payload_handler(make_payload([("Ene.2024", ["3.5"]), ("Feb.2024", ["3.7"])]))
+            handler or payload_handler(make_payload([("Ene.2024", ["3.5"]), ("Feb.2024", ["3.7"])]))
         )
     )
     client = BCRPClient(BCRPSettings(max_retries=0), http_client=http)
@@ -86,6 +86,60 @@ async def test_a_data_tool_returns_the_mocked_values() -> None:
     payload = json.loads(result.content[0].text)
     assert payload["series"][0]["code"] == "PN01288PM"
     assert payload["data"] == [{"period": "Feb.2024", "values": [3.7]}]
+
+
+def unknown_code_handler(request: httpx.Request) -> httpx.Response:
+    """PN00196MM exists; any other code gets BCRP's HTML "unknown code" page."""
+    if "PN00196MM" in str(request.url):
+        return httpx.Response(200, json=make_payload([("Ene.2024", ["3.5"])]))
+    return httpx.Response(200, text="<!DOCTYPE html><html></html>")
+
+
+@pytest.mark.parametrize(
+    "args,code",
+    [
+        ({"series_codes": ["PN99999MM"]}, "[not_found]"),
+        ({"series_codes": ["PN00196MM"], "start_period": "2024-12", "end_period": "2024-1"}, "[usage]"),
+        ({"series_codes": ["PN00196MM"], "start_period": "01-01-2024", "end_period": "31-03-2024"}, "[usage]"),
+    ],
+)
+async def test_an_unknown_code_and_a_bad_range_are_told_apart(args, code) -> None:
+    # Before 2026-12-24 the bad ranges came back as an empty, successful result
+    # or as "Series not found", and no error carried a machine-readable code.
+    async with mcp_session(unknown_code_handler) as session:
+        result = await session.call_tool("bcrp_get_series", args)
+    assert result.isError
+    # FastMCP prefixes "Error executing tool <name>: "; the code comes right after.
+    assert result.content[0].text.split(": ", 1)[1].startswith(code), result.content[0].text
+
+
+async def test_a_long_export_says_which_series_it_left_out() -> None:
+    async with mcp_session(unknown_code_handler) as session:
+        result = await session.call_tool(
+            "bcrp_get_series_long", {"series_codes": ["PN00196MM", "PN99999MM"]}
+        )
+    payload = json.loads(result.content[0].text)
+    assert payload["series_codes"] == ["PN00196MM"]
+    assert [s["series_code"] for s in payload["skipped"]] == ["PN99999MM"]
+    assert payload["skipped"][0]["error"] == "not_found"
+    assert "warning" in payload
+
+
+async def test_english_quarters_are_quarterly_and_dated() -> None:
+    # language="ing" labels quarters Q1.24 (live API, 2026-12-24); they used to
+    # come back as frequency "monthly" with date null.
+    handler = payload_handler(make_payload([("Q1.24", ["6.17"]), ("Q2.24", ["9.29"])]))
+    async with mcp_session(handler) as session:
+        series = await session.call_tool(
+            "bcrp_get_series",
+            {"series_codes": ["PN03503MQ"], "start_period": "2024-1", "end_period": "2024-2", "language": "ing"},
+        )
+        long = await session.call_tool(
+            "bcrp_get_series_long",
+            {"series_codes": ["PN03503MQ"], "start_period": "2024-1", "end_period": "2024-2", "language": "ing"},
+        )
+    assert json.loads(series.content[0].text)["frequency"] == "quarterly"
+    assert [r["date"] for r in json.loads(long.content[0].text)["rows"]] == ["2024-Q1", "2024-Q2"]
 
 
 async def test_period_format_resource_is_readable() -> None:

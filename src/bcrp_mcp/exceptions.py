@@ -7,6 +7,8 @@ into the JSON error envelope) and ``hint`` (what the caller should do next).
 
 from __future__ import annotations
 
+from mcp.server.fastmcp.exceptions import ToolError
+
 # error code -> process exit status
 EXIT_CODES: dict[str, int] = {
     "ok": 0,
@@ -109,3 +111,13 @@ def error_code_for(exc: BaseException) -> str:
 def exit_code_for(exc: BaseException) -> int:
     """Process exit status for ``exc`` (spec section 2)."""
     return EXIT_CODES.get(error_code_for(exc), 1)
+
+
+def mcp_error(exc: BCRPError) -> ToolError:
+    """The ``ToolError`` an MCP client receives for ``exc``.
+
+    MCP carries a tool failure as text only, so the machine-readable code
+    leads it (``[not_found] ...``, ``[network] ...``, ``[usage] ...``): a client
+    can tell an unknown code from a bad range or an outage without parsing prose.
+    """
+    return ToolError(f"[{error_code_for(exc)}] {exc}")

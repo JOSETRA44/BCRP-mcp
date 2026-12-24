@@ -2,12 +2,11 @@ import asyncio
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..catalog import MACRO_SNAPSHOT_SERIES
 from ..client import BCRPClient
-from ..exceptions import BCRPAPIError, BCRPNotFoundError
+from ..exceptions import BCRPError, mcp_error
 from ..formatters import format_latest_response, format_single_series_latest
 from .series import fetch_aligned
 
@@ -71,13 +70,13 @@ def register_macro_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "Fetch a real-time snapshot of Peru's key macroeconomic indicators in one call.\n\n"
             "Returns the latest values for:\n"
             "**Daily indicators:**\n"
-            "- Exchange rate (TC Interbancario S/ por US$)\n"
+            "- Exchange rate (TC Interbancario S/ por US$, compra)\n"
             "- BCRP policy rate (%)\n"
             "- International reserves (millions US$)\n"
             "- Copper price (cUS$ per pound)\n"
             "- Lima stock market index (BVL)\n\n"
             "**Monthly indicators (last 3 months):**\n"
-            "- Total liquidity M2 (millions S/)\n"
+            "- Total liquidity at constant exchange rate (millions S/)\n"
             "- Private-sector credit in soles (millions S/)\n"
             "- Currency in circulation (millions S/)\n"
             "- Private-sector credit in US dollars, monthly % change\n\n"
@@ -92,5 +91,5 @@ def register_macro_tools(mcp: FastMCP, client: BCRPClient) -> None:
     ) -> dict:
         try:
             return await get_macro_snapshot(client, language)
-        except (BCRPNotFoundError, BCRPAPIError) as exc:
-            raise ToolError(f"Failed to fetch macro snapshot: {exc}") from exc
+        except BCRPError as exc:
+            raise mcp_error(exc) from exc

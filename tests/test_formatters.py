@@ -50,6 +50,8 @@ class TestDetectFrequency:
     def test_quarterly(self):
         assert _detect_frequency("T1.2024") == "quarterly"
         assert _detect_frequency("T4.25") == "quarterly"
+        # English answers (language="ing"): live API, 2026-12-24.
+        assert _detect_frequency("Q1.24") == "quarterly"
 
     def test_annual(self):
         assert _detect_frequency("2024") == "annual"

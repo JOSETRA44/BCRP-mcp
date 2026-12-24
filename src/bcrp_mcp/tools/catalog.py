@@ -14,10 +14,10 @@ _DESCRIPTION = (
     "- 'tasa referencia' → BCRP policy rate\n"
     "- 'reservas internacionales' → international reserves\n"
     "- 'cobre' → copper price\n"
-    "- 'liquidez' → monetary liquidity (M1/M2)\n"
+    "- 'liquidez' → liquidity: total, in dollars, currency in circulation\n"
     "- 'credito' → private sector credit\n"
     "- 'BVL' → Lima stock exchange index\n"
-    "- 'PBI' → GDP quarterly series\n\n"
+    "- 'PBI' → nominal GDP growth (quarterly)\n\n"
     "Use `bcrp_list_catalog_categories` to see all available categories."
 )
 
@@ -60,7 +60,7 @@ def register_catalog_tools(mcp: FastMCP) -> None:
                 "message": (
                     f"No series found for '{query}'. "
                     "Try broader terms or use bcrp_list_catalog_categories to explore available categories. "
-                    "Note: the catalog contains only commonly used series; the full BCRP database has 8,000+ series "
+                    "Note: the catalog contains only commonly used series; BCRPData holds thousands more, "
                     "discoverable at https://estadisticas.bcrp.gob.pe"
                 ),
             }
@@ -77,7 +77,7 @@ def register_catalog_tools(mcp: FastMCP) -> None:
             "Returns category IDs (usable as the `category` filter in `bcrp_search_catalog`),\n"
             "the number of series per category, and their frequency.\n\n"
             "Categories include: exchange rates, interest rates, international reserves,\n"
-            "liquidity (M1/M2), credit, financial markets, commodities, and GDP."
+            "liquidity, credit, financial markets, commodities, and quarterly money/nominal-GDP growth."
         ),
     )
     async def bcrp_list_catalog_categories() -> dict:
@@ -87,7 +87,7 @@ def register_catalog_tools(mcp: FastMCP) -> None:
             "total_catalogued_series": sum(int(c["series_count"]) for c in categories),
             "note": (
                 "This catalog covers the most commonly used BCRP series. "
-                "The full BCRPData database contains 8,000+ monthly series, 2,700+ quarterly, and 800+ daily. "
+                "BCRPData holds thousands more series than this catalog lists. "
                 "Discover more at https://estadisticas.bcrp.gob.pe/estadisticas/series/"
             ),
         }

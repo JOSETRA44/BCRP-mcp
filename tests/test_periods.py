@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from bcrp_mcp.exceptions import BCRPPeriodError
 from bcrp_mcp.periods import (
     CACHE_TTL_BY_FREQUENCY,
     cache_ttl_for_codes,
@@ -116,13 +117,50 @@ class TestNormalizeRequestPeriod:
     def test_monthly_quarterly_and_annual_periods_pass_through_untouched(self, period, frequency):
         assert normalize_request_period(period, frequency) == period
 
-    def test_a_monthly_period_sent_with_a_daily_code_is_not_mangled(self):
-        # Mismatched frequency: "2024-1" has no day component, so the daily
-        # rewrite must decline rather than invent one.
-        assert normalize_request_period("2024-1", "daily") == "2024-1"
+    def test_a_monthly_period_sent_with_a_daily_code_is_refused(self):
+        # Live API, 2026-12-24: PD04637PD with 2024-1/2024-3 answered 1 Jan to
+        # 1 Mar, i.e. "2024-3" silently meant the first day of March.
+        with pytest.raises(BCRPPeriodError, match="DD-MM-YYYY"):
+            normalize_request_period("2024-3", "daily")
 
-    def test_non_numeric_text_is_returned_unchanged(self):
-        assert normalize_request_period("last-tuesday-ish", "daily") == "last-tuesday-ish"
+    def test_a_daily_date_sent_with_a_monthly_code_is_refused(self):
+        # Live API, 2026-12-24: answered either the HTML "unknown code" page or
+        # the series' whole history, depending on the request.
+        with pytest.raises(BCRPPeriodError, match="YYYY-M"):
+            normalize_request_period("01-01-2024", "monthly")
+
+    @pytest.mark.parametrize(
+        "period,frequency",
+        [
+            ("last-tuesday-ish", "daily"),
+            ("abc", "monthly"),
+            ("2024-13", "monthly"),
+            ("2024-5", "quarterly"),
+            ("2024-1", "annual"),
+            ("31-02-2024", "daily"),
+        ],
+    )
+    def test_text_that_is_no_period_of_that_frequency_is_refused(self, period, frequency):
+        # Live API, 2026-12-24: PN00196MM with abc/def answered an empty series.
+        with pytest.raises(BCRPPeriodError):
+            normalize_request_period(period, frequency)
+
+    @pytest.mark.parametrize(
+        "frequency,start,end",
+        [
+            ("daily", "2024-1-1", "2024-12-31"),
+            ("monthly", "2024-1", "2024-12"),
+            ("quarterly", "2024-1", "2024-4"),
+            ("annual", "2024", "2024"),
+        ],
+    )
+    def test_a_bare_year_covers_that_whole_year_at_any_frequency(self, frequency, start, end):
+        assert normalize_request_period("2024", frequency) == start
+        assert normalize_request_period("2024", frequency, end=True) == end
+
+    def test_codes_of_unknown_frequency_keep_the_pass_through(self):
+        assert normalize_request_period("last-tuesday-ish", "unknown") == "last-tuesday-ish"
+        assert normalize_request_period("01-02-2025", "unknown") == "2025-2-1"
 
     def test_surrounding_whitespace_is_trimmed(self):
         assert normalize_request_period("  2024-1  ", "monthly") == "2024-1"
@@ -181,7 +219,11 @@ class TestLabelToIso:
     def test_monthly_labels_become_year_month(self, label, expected):
         assert label_to_iso(label) == expected
 
-    @pytest.mark.parametrize("label,expected", [("T1.26", "2026-Q1"), ("T4.2024", "2024-Q4")])
+    @pytest.mark.parametrize(
+        "label,expected",
+        # English answers (language="ing") label quarters Q1.24: live API, 2026-12-24.
+        [("T1.26", "2026-Q1"), ("T4.2024", "2024-Q4"), ("Q1.24", "2024-Q1"), ("Q4.24", "2024-Q4")],
+    )
     def test_quarterly_labels_become_year_quarter(self, label, expected):
         assert label_to_iso(label) == expected
 

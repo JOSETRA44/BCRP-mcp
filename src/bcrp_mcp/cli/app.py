@@ -139,7 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
         needs_client=True,
         row_fields=["series_code", "series_name", "period", "value"],
         examples=[
-            "bcrp series get PN01288PM --start 2015-1 --end 2025-1 -f csv -o pbi.csv",
+            "bcrp series get PN00196MM --start 2015-1 --end 2025-1 -f csv -o liquidez.csv",
             "bcrp series get PD04637PD PD04638PD --start 01-01-2024 -f jsonl",
         ],
     )
@@ -158,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
         row_fields=["series_code", "series_name", "period", "value"],
         examples=[
             "bcrp series latest PD04637PD --n 10 -f json",
-            "bcrp series latest PD04637PD PN01288PM -f md",
+            "bcrp series latest PD04637PD PD04638PD -f md",
         ],
     )
 

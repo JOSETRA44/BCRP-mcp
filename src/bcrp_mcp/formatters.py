@@ -32,8 +32,8 @@ def _detect_frequency(period_name: str) -> str:
     # Daily: "01.Ene.25", "24.Jun.26"
     if len(name) >= 8 and name[2] == "." and name[6] == ".":
         return "daily"
-    # Quarterly: "T4.25", "T1.2024"
-    if name.startswith("T") and "." in name:
+    # Quarterly: "T4.25", "T1.2024"; English answers (language="ing") say "Q4.25"
+    if name[:1] in ("T", "Q") and name[1:2].isdigit() and "." in name:
         return "quarterly"
     # Weekly
     if name.lower().startswith("sem"):

@@ -233,9 +233,18 @@ bcrp series latest PD04637PD --n 5 --ascii --no-color
 ```
 
 Los formatos de período dependen de la frecuencia: diario
-`DD-MM-YYYY`, mensual `YYYY-M`, trimestral `YYYY-Q` y anual `YYYY`.
-Las series de una misma consulta deben tener la misma frecuencia, salvo
-`bcrp_get_series_long`.
+`DD-MM-YYYY`, mensual `YYYY-M`, trimestral `YYYY-Q` y anual `YYYY`. Un año
+suelto (`2024`) vale para cualquiera de ellas y es la forma de dar un mismo
+rango a series de frecuencias distintas. Un período que no corresponde a la
+frecuencia o un rango invertido se rechazan con un error `[usage]` antes de
+consultar al BCRP, porque la API los respondería con datos vacíos o
+equivocados. Las series de una misma consulta deben tener la misma frecuencia,
+salvo `bcrp_get_series_long`.
+
+Los errores que recibe un cliente MCP empiezan por su código: `[not_found]`
+(código inexistente), `[usage]` (período o rango inválido, frecuencias
+mezcladas), `[network]` (BCRP caído o sin respuesta), `[rate_limit]` y `[api]`
+(respuesta inesperada).
 
 ### Qué conviene saber de la API del BCRP
 
@@ -246,11 +255,13 @@ Las series de una misma consulta deben tener la misma frecuencia, salvo
   los resultados por período: cada valor queda bajo su propio código. Una
   consulta de 10 series son 10 peticiones pequeñas en lugar de una.
 - **Sin rango no hay historia completa.** Sin fechas, la API devuelve solo los
-  últimos ~60 meses o ~90 días. `bcrp series describe` y
+  últimos ~60 meses, ~90 días, 20 trimestres o 10 años (`bcrp_get_latest` pide
+  la historia completa si se le piden más períodos que esos). `bcrp series describe` y
   `bcrp_describe_series` piden toda la historia de cada serie para informar
   desde cuándo hay datos de verdad; en series diarias largas eso es una
   descarga mayor (se guarda en caché).
-- **El catálogo es una selección**, no las más de 8 000 series del BCRP. Si no
+- **El catálogo es una selección**, no las miles de series del BCRP. Cada
+  nombre del catálogo es el que la propia API da a ese código. Si no
   encuentras un indicador (por ejemplo, la inflación aún no está catalogada),
   búscalo en [BCRPData](https://estadisticas.bcrp.gob.pe/estadisticas/series/)
   y usa su código directamente.

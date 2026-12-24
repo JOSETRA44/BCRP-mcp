@@ -2,11 +2,10 @@ import asyncio
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BCRPClient
-from ..exceptions import BCRPAPIError, BCRPFrequencyError, BCRPNotFoundError, BCRPValidationError
+from ..exceptions import BCRPError, BCRPFrequencyError, BCRPValidationError, mcp_error
 from ..formatters import (
     _detect_frequency,
     format_latest_response,
@@ -109,6 +108,18 @@ async def get_latest(
     _check_same_frequency(series_codes)
 
     raw = await fetch_aligned(client, series_codes, language=language)
+    if len(raw.get("periods", [])) < n_periods:
+        # Without a range BCRP serves only a trailing window (20 quarters, 10
+        # years on the live API, 2026-12-24), so a longer ask needs the full
+        # history, minus the n.d. padding BCRP adds around it.
+        start, end = full_history_range(frequency_from_code(series_codes[0]))
+        raw = await fetch_aligned(client, series_codes, start, end, language)
+        values = [p.get("values") or [] for p in raw.get("periods", [])]
+        has_data = [any(v not in ("n.d.", "") for v in row) for row in values]
+        if any(has_data):
+            first = has_data.index(True)
+            last = len(has_data) - has_data[::-1].index(True)
+            raw = {**raw, "periods": raw["periods"][first:last]}
     return format_latest_response(raw, series_codes, n_periods)
 
 
@@ -189,16 +200,20 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "- Quarterly: `YYYY-Q` (e.g. `2024-1` = Q1 2024, `2024-4` = Q4 2024)\n"
             "- Daily: `DD-MM-YYYY` (e.g. `01-01-2025`)\n"
             "- Annual: `YYYY` (e.g. `2024`)\n"
-            "- Leave both periods empty to get the most recent available data.\n\n"
+            "- A bare year `YYYY` works at every frequency (start = its first period, end = its last).\n"
+            "- Leave both periods empty to get the most recent available data.\n"
+            "A period that does not fit the codes' frequency, or a range that ends before it\n"
+            "starts, is refused with a `[usage]` error instead of being sent to BCRP.\n\n"
             "**Important:** All series in one call must have the same frequency (all daily, all monthly, etc.).\n"
             "Need MORE than 10 series, or a mix of frequencies? Use `bcrp_get_series_long`\n"
             "instead — up to 50 codes of any frequencies, returned as one tidy long table.\n\n"
             "Several codes are fetched one by one and merged, so each value is always under\n"
             "its own code. Responses are cached, so repeating a query is cheap.\n"
-            "An empty `series` list means the code is valid but has no data in that range,\n"
-            "not that the code is wrong — check it with `bcrp_describe_series`.\n\n"
+            "`count: 0` with a `warning` means the code is valid but has no data in that range;\n"
+            "an unknown code is an error starting with `[not_found]`. Missing observations\n"
+            "inside the range come back as `null` (BCRP's `n.d.`), never as invented values.\n\n"
             "**Example codes:** PD04637PD (exchange rate), PD12301MD (policy rate), "
-            "PN00196MM (total liquidity), PN03503MQ (GDP var%)"
+            "PN00196MM (total liquidity), PN03503MQ (nominal GDP, avg % change)"
         ),
     )
     async def bcrp_get_series(
@@ -220,6 +235,7 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
                     "- Monthly: YYYY-M (e.g. '2020-1')\n"
                     "- Quarterly: YYYY-Q (e.g. '2020-1')\n"
                     "- Daily: DD-MM-YYYY (e.g. '01-01-2025')\n"
+                    "- Annual: YYYY; a bare YYYY also works for every other frequency.\n"
                     "Leave empty for most recent data."
                 ),
             ),
@@ -242,10 +258,8 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
     ) -> dict:
         try:
             return await get_series(client, series_codes, start_period, end_period, language)
-        except BCRPValidationError as exc:
-            raise ToolError(str(exc)) from exc
-        except (BCRPNotFoundError, BCRPAPIError) as exc:
-            raise ToolError(str(exc)) from exc
+        except BCRPError as exc:
+            raise mcp_error(exc) from exc
 
     @mcp.tool(
         name="bcrp_get_latest",
@@ -257,7 +271,10 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "today's exchange rate, the current policy rate. Use `bcrp_get_series` for a\n"
             "specific historical window, and `bcrp_get_series_long` for many series at once\n"
             "or mixed frequencies.\n\n"
-            "Results are cached; `n_periods` accepts 1–50 and defaults to 5.\n\n"
+            "Results are cached; `n_periods` accepts 1–50 and defaults to 5. When BCRP's\n"
+            "recent window is shorter than that (it serves 20 quarters, 10 years), the full\n"
+            "history is fetched instead, so the count asked for is the count returned when\n"
+            "the series has that many periods.\n\n"
             "**Example codes:**\n"
             "- Daily rates/prices: PD04637PD, PD12301MD, PD04650MD, PD04701XD\n"
             "- Monthly monetary: PN00196MM, PN00496MM, PN00178MM\n"
@@ -289,10 +306,8 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
     ) -> dict:
         try:
             return await get_latest(client, series_codes, n_periods, language)
-        except BCRPValidationError as exc:
-            raise ToolError(str(exc)) from exc
-        except (BCRPNotFoundError, BCRPAPIError) as exc:
-            raise ToolError(str(exc)) from exc
+        except BCRPError as exc:
+            raise mcp_error(exc) from exc
 
     @mcp.tool(
         name="bcrp_describe_series",
@@ -322,7 +337,5 @@ def register_series_tools(mcp: FastMCP, client: BCRPClient) -> None:
     ) -> dict:
         try:
             return await describe_series(client, series_codes, language)
-        except BCRPValidationError as exc:
-            raise ToolError(str(exc)) from exc
-        except (BCRPNotFoundError, BCRPAPIError) as exc:
-            raise ToolError(str(exc)) from exc
+        except BCRPError as exc:
+            raise mcp_error(exc) from exc
