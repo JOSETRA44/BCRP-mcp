@@ -14,7 +14,7 @@ import pytest
 from bcrp_mcp.client import BCRPClient
 from bcrp_mcp.config import BCRPSettings
 from bcrp_mcp.exceptions import BCRPConfigError, exit_code_for
-from bcrp_mcp.http_client import no_proxy_pattern, proxy_mounts_from_env
+from bcrp_mcp.http_client import build_async_client, no_proxy_pattern, proxy_mounts_from_env
 
 PROXY_VARS = (
     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
@@ -101,3 +101,30 @@ async def test_requests_go_through_the_configured_proxy(proxy_env) -> None:
         assert local is http._transport
     finally:
         await http.aclose()
+
+
+async def test_cookies_the_cdn_sets_are_never_sent_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """BCRP's CDN (Imperva) sets session cookies on every answer.
+
+    Some TLS-intercepting egress proxies hang on any request carrying a Cookie
+    header, which turned every second tool call of a session into a timeout
+    (seen live on 2026-12-24). The API answers the same without cookies.
+    """
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("cookie"))
+        return httpx.Response(
+            200,
+            json={"config": {"title": "t", "series": [{"name": "n", "dec": "2"}]}, "periods": []},
+            headers={"set-cookie": "visid_incap_3341028=abc; path=/; Domain=.bcrp.gob.pe"},
+        )
+
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    client = build_async_client(timeout=5, headers={})
+    client._transport = httpx.MockTransport(handler)
+    async with client:
+        await client.get("https://estadisticas.bcrp.gob.pe/estadisticas/series/api/PD04637PD/json")
+        await client.get("https://estadisticas.bcrp.gob.pe/estadisticas/series/api/PD04638PD/json")
+    assert seen == [None, None]

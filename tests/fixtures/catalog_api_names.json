@@ -1,0 +1,250 @@
+{
+  "_source": "Live BCRPData API, GET /api/{code}/json, recorded 2026-12-24 by the exactness audit.",
+  "series": {
+    "PD04637PD": {
+      "title": "Tipo de cambio",
+      "name": "Tipo de cambio - TC Interbancario (S/ por US$) - Compra",
+      "dec": "3",
+      "last_period": "22.Dic.26",
+      "last_value": "3.488"
+    },
+    "PD04638PD": {
+      "title": "Tipo de cambio",
+      "name": "Tipo de cambio - TC Interbancario (S/ por US$) - Venta",
+      "dec": "3",
+      "last_period": "22.Dic.26",
+      "last_value": "3.49014285714286"
+    },
+    "PD04647PD": {
+      "title": "Tipo de cambio",
+      "name": "Tipo de cambio - TC Euro (S/ por Euro) - Compra",
+      "dec": "3",
+      "last_period": "22.Dic.26",
+      "last_value": "3.677"
+    },
+    "PD04649MD": {
+      "title": "Reservas internacionales (millones US$)",
+      "name": "Reservas internacionales (millones US$) - Posición de cambio",
+      "dec": "0",
+      "last_period": "22.Dic.26",
+      "last_value": "69206.68931954"
+    },
+    "PD04650MD": {
+      "title": "Reservas internacionales (millones US$)",
+      "name": "Reservas internacionales (millones US$) - Reservas internacionales netas",
+      "dec": "0",
+      "last_period": "22.Dic.26",
+      "last_value": "99925.19345667"
+    },
+    "PD04692MD": {
+      "title": "Tasas de interés",
+      "name": "Tasas de interés - Interbancaria, S/",
+      "dec": "2",
+      "last_period": "22.Dic.26",
+      "last_value": "4.5"
+    },
+    "PD04693MD": {
+      "title": "Tasas de interés",
+      "name": "Tasas de interés - Interbancaria, US$",
+      "dec": "2",
+      "last_period": "22.Dic.26",
+      "last_value": "4.25"
+    },
+    "PD04700XD": {
+      "title": "Tipos de cambio (otras divisas)",
+      "name": "Tipos de cambio (otras divisas) - Dólar por Euro",
+      "dec": "3",
+      "last_period": "22.Dic.26",
+      "last_value": "0.934579439252336"
+    },
+    "PD04701XD": {
+      "title": "Cotizaciones internacionales",
+      "name": "Cotizaciones internacionales - Cobre (Londres, cUS$ por libras)",
+      "dec": "2",
+      "last_period": "22.Dic.26",
+      "last_value": "537.869837676526"
+    },
+    "PD04703XD": {
+      "title": "Cotizaciones internacionales",
+      "name": "Cotizaciones internacionales - Zinc (Londres, cUS$ por libras)",
+      "dec": "2",
+      "last_period": "22.Dic.26",
+      "last_value": "161.705679893908"
+    },
+    "PD04704XD": {
+      "title": "Cotizaciones internacionales",
+      "name": "Cotizaciones internacionales - Oro (LBMA, US$ por onzas troy)",
+      "dec": "2",
+      "last_period": "22.Dic.26",
+      "last_value": "3599.71"
+    },
+    "PD04705XD": {
+      "title": "Cotizaciones internacionales",
+      "name": "Cotizaciones internacionales - Petróleo (West Texas Intermediate, US$ por barriles)",
+      "dec": "2",
+      "last_period": "22.Dic.26",
+      "last_value": "84.77"
+    },
+    "PD04721XD": {
+      "title": "Bolsas (índices)",
+      "name": "Bolsas (índices) - Dow Jones (var%)",
+      "dec": "1",
+      "last_period": "22.Dic.26",
+      "last_value": "-0.0373495250887368"
+    },
+    "PD12301MD": {
+      "title": "Tasas de interés",
+      "name": "Tasas de interés - Tasa de Referencia de la Política Monetaria",
+      "dec": "2",
+      "last_period": "23.Dic.26",
+      "last_value": "4.5"
+    },
+    "PD38026MD": {
+      "title": "Indicadores bursátiles",
+      "name": "Indicadores bursátiles - Índice General Bursátil BVL (índice)",
+      "dec": "1",
+      "last_period": "22.Dic.26",
+      "last_value": "49104.75"
+    },
+    "PN00001MM": {
+      "title": "Cuentas monetarias de las sociedades creadoras de depósito",
+      "name": "Cuentas monetarias de las sociedades creadoras de depósito - Activos Externos Netos de Corto Plazo (millones S/)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "328599.745289"
+    },
+    "PN00003MM": {
+      "title": "Cuentas monetarias de las sociedades creadoras de depósito",
+      "name": "Cuentas monetarias de las sociedades creadoras de depósito - Activos Externos Netos de Corto Plazo - Activos (millones US$)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "96662.48072"
+    },
+    "PN00010MM": {
+      "title": "Cuentas monetarias de las sociedades creadoras de depósito",
+      "name": "Cuentas monetarias de las sociedades creadoras de depósito - Activos Internos Netos - Sector Público - ME (millones S/)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "-15997.92431954"
+    },
+    "PN00050MM": {
+      "title": "Cuentas monetarias del Banco Central de Reserva del Perú",
+      "name": "Cuentas monetarias del Banco Central de Reserva del Perú - Obligaciones Monetarias - MN - Valores Emitidos (millones S/)",
+      "dec": "0",
+      "last_period": "Nov.2026",
+      "last_value": "44417.224244"
+    },
+    "PN00100MM": {
+      "title": "Liquidez del sistema bancario (fin de periodo)",
+      "name": "Liquidez del sistema bancario (fin de periodo) - Liquidez - MN - Dinero - Depósitos a la Vista (millones S/)",
+      "dec": "0",
+      "last_period": "May.2026",
+      "last_value": "96075.80480844"
+    },
+    "PN00178MM": {
+      "title": "Liquidez de las sociedades creadoras de depósito (fin de periodo)",
+      "name": "Liquidez de las sociedades creadoras de depósito (fin de periodo) - Circulante (millones S/)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "103506.209414"
+    },
+    "PN00180MM": {
+      "title": "Liquidez de las sociedades creadoras de depósito - fin de periodo (var% 12 meses)",
+      "name": "Liquidez de las sociedades creadoras de depósito - fin de periodo (var% 12 meses) - Circulante",
+      "dec": "1",
+      "last_period": "Oct.2026",
+      "last_value": "14.8533302486469"
+    },
+    "PN00185MM": {
+      "title": "Liquidez de las sociedades creadoras de depósito - fin de periodo (var% mensual)",
+      "name": "Liquidez de las sociedades creadoras de depósito - fin de periodo (var% mensual) - Cuasidinero MN",
+      "dec": "1",
+      "last_period": "Oct.2026",
+      "last_value": "0.372459748583754"
+    },
+    "PN00190MM": {
+      "title": "Liquidez de las sociedades creadoras de depósito (fin de periodo)",
+      "name": "Liquidez de las sociedades creadoras de depósito (fin de periodo) - Liquidez en Dólares (millones US$)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "44721.612531"
+    },
+    "PN00196MM": {
+      "title": "Liquidez de las sociedades creadoras de depósito (fin de periodo)",
+      "name": "Liquidez de las sociedades creadoras de depósito (fin de periodo) - Liquidez Total a Tipo de Cambio Constante (millones S/)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "585765.68974216"
+    },
+    "PN00200MM": {
+      "title": "Liquidez del sistema financiero - fin de periodo (var% mensual)",
+      "name": "Liquidez del sistema financiero - fin de periodo (var% mensual) - Dinero",
+      "dec": "1",
+      "last_period": "May.2026",
+      "last_value": "4.65433114723394"
+    },
+    "PN00496MM": {
+      "title": "Crédito de las sociedades creadoras de depósito al sector privado (fin de periodo)",
+      "name": "Crédito de las sociedades creadoras de depósito al sector privado (fin de periodo) - Crédito MN (millones S/)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "369283.339498"
+    },
+    "PN00500MM": {
+      "title": "Crédito de las sociedades creadoras de depósito al sector privado - fin de periodo (var% mensual)",
+      "name": "Crédito de las sociedades creadoras de depósito al sector privado - fin de periodo (var% mensual) - Crédito ME",
+      "dec": "1",
+      "last_period": "Oct.2026",
+      "last_value": "2.67561475581843"
+    },
+    "PN00505MM": {
+      "title": "Crédito de las sociedades creadoras de depósito al sector privado (fin de periodo)",
+      "name": "Crédito de las sociedades creadoras de depósito al sector privado (fin de periodo) - Total a Tipo de Cambio Constante (millones S/)",
+      "dec": "0",
+      "last_period": "Oct.2026",
+      "last_value": "477799.08907576"
+    },
+    "PN00550MM": {
+      "title": "Crédito al sector privado de las sociedades creadoras de depósito, por tipo de crédito y por monedas",
+      "name": "Crédito al sector privado de las sociedades creadoras de depósito, por tipo de crédito y por monedas - Tasas de Crecimiento Anual (%) - ME - Consumo",
+      "dec": "1",
+      "last_period": "Oct.2026",
+      "last_value": "26.088549059109"
+    },
+    "PN03501MQ": {
+      "title": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio)",
+      "name": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio) - Sociedades de depósito - Liquidez MN - Promedio",
+      "dec": "1",
+      "last_period": "T3.26",
+      "last_value": "16.3980371049767"
+    },
+    "PN03502MQ": {
+      "title": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio)",
+      "name": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio) - Sociedades de depósito - Liquidez MN - Velocidad",
+      "dec": "1",
+      "last_period": "T3.26",
+      "last_value": "-4.95820597837816"
+    },
+    "PN03503MQ": {
+      "title": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio)",
+      "name": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio) - PBI Nominal",
+      "dec": "1",
+      "last_period": "T3.26",
+      "last_value": "10.6267826705229"
+    },
+    "PN03504MQ": {
+      "title": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio)",
+      "name": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio) - Circulante Promedio",
+      "dec": "1",
+      "last_period": "T3.26",
+      "last_value": "16.2392793201662"
+    },
+    "PN03505MQ": {
+      "title": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio)",
+      "name": "Liquidez en moneda nacional, PBI nominal, emisión primaria y multiplicador (variación promedio) - Emisión Primaria Promedio",
+      "dec": "1",
+      "last_period": "T3.26",
+      "last_value": "15.9117818301185"
+    }
+  }
+}

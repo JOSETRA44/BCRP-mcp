@@ -20,6 +20,8 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from .exceptions import BCRPPeriodError
+
 # Frequency marker → canonical frequency name, keyed by a series code's last char.
 _CODE_SUFFIX_FREQ = {
     "D": "daily",
@@ -59,7 +61,8 @@ _MONTHS = {
 
 _DAILY_LABEL = re.compile(r"^(\d{2})\.([A-Za-zÁÉÍÓÚáéíóú]{3})\.(\d{2,4})$")
 _MONTH_LABEL = re.compile(r"^([A-Za-zÁÉÍÓÚáéíóú]{3})\.(\d{2,4})$")
-_QUARTER_LABEL = re.compile(r"^T(\d)\.(\d{2,4})$")
+# Spanish answers label quarters T1.26, English ones (language="ing") Q1.26.
+_QUARTER_LABEL = re.compile(r"^[TQ]([1-4])\.(\d{2,4})$")
 
 
 def frequency_from_code(code: str) -> str:
@@ -89,27 +92,90 @@ def _expand_year(year: int) -> int:
     return 1900 + year if year >= 70 else 2000 + year
 
 
-def normalize_request_period(period: str | None, frequency: str) -> str | None:
-    """Rewrite a user-supplied period into the form the API actually honours.
+# Weekly codes are left out on purpose: no live weekly series was found to
+# check their period format against, so they keep the unchecked pass-through.
+_PERIOD_FORMS = {
+    "daily": "DD-MM-YYYY (e.g. 01-01-2025) or YYYY",
+    "monthly": "YYYY-M (e.g. 2024-1 = January) or YYYY",
+    "quarterly": "YYYY-Q (e.g. 2024-1 = Q1) or YYYY",
+    "annual": "YYYY (e.g. 2024)",
+}
 
-    Only daily/weekly series need rewriting: ``01-01-2025`` (the documented
-    form) becomes ``2025-1-1``. Monthly/quarterly/annual periods pass through
-    untouched, as do daily periods already written the API's way.
+
+def _daily_parts(parts: list[str]) -> tuple[int, int, int] | None:
+    """``(year, month, day)`` from ``DD-MM-YYYY`` or ``YYYY-M-D`` parts."""
+    if len(parts) != 3:
+        return None
+    if len(parts[0]) == 4:          # already YYYY-M-D
+        year, month, day = (int(p) for p in parts)
+    elif len(parts[2]) == 4:        # documented DD-MM-YYYY
+        day, month, year = (int(p) for p in parts)
+    else:
+        return None
+    try:
+        date(year, month, day)
+    except ValueError:
+        return None
+    return year, month, day
+
+
+def normalize_request_period(
+    period: str | None, frequency: str, *, end: bool = False
+) -> str | None:
+    """Check a user-supplied period and rewrite it into the form the API honours.
+
+    BCRP never rejects a period: a malformed or mismatched one comes back as an
+    empty series, a silently shorter range (``2024-3`` on a daily code means
+    1 March, not all of March), the series' whole history, or the HTML page it
+    uses for unknown codes. So a period that does not fit the series'
+    frequency raises :class:`BCRPPeriodError` here, before any request.
+
+    Daily/weekly ``01-01-2025`` (the documented form) becomes ``2025-1-1``. A
+    bare year is accepted for every frequency and widened to the first period
+    of that year, or the last one when ``end`` is true, which is what lets one
+    range cover codes of mixed frequencies. Weekly codes and codes whose
+    frequency is unknown keep the old pass-through behaviour (a date in either
+    daily form is still rewritten to ``YYYY-M-D``).
     """
     if not period:
         return period
     text = period.strip()
-    if frequency not in ("daily", "weekly", "unknown"):
-        return text
-
     parts = text.replace("/", "-").split("-")
-    if len(parts) != 3 or not all(p.isdigit() for p in parts):
-        return text
-    if len(parts[0]) == 4:          # already YYYY-M-D
-        return f"{int(parts[0])}-{int(parts[1])}-{int(parts[2])}"
-    if len(parts[2]) == 4:          # documented DD-MM-YYYY
-        return f"{int(parts[2])}-{int(parts[1])}-{int(parts[0])}"
-    return text
+    numeric = all(p.isdigit() for p in parts)
+
+    if frequency not in _PERIOD_FORMS:
+        daily = _daily_parts(parts) if numeric else None
+        return f"{daily[0]}-{daily[1]}-{daily[2]}" if daily else text
+
+    if numeric and len(parts) == 1 and len(parts[0]) == 4:
+        year = int(parts[0])
+        if frequency == "daily":
+            return f"{year}-12-31" if end else f"{year}-1-1"
+        if frequency == "monthly":
+            return f"{year}-12" if end else f"{year}-1"
+        if frequency == "quarterly":
+            return f"{year}-4" if end else f"{year}-1"
+        return str(year)
+
+    if numeric and frequency == "daily":
+        daily = _daily_parts(parts)
+        if daily:
+            return f"{daily[0]}-{daily[1]}-{daily[2]}"
+    elif numeric and len(parts) == 2 and len(parts[0]) == 4:
+        top = {"monthly": 12, "quarterly": 4}.get(frequency)
+        if top and 1 <= int(parts[1]) <= top:
+            return f"{int(parts[0])}-{int(parts[1])}"
+
+    raise BCRPPeriodError(
+        f"{period!r} is not a {frequency} period. {frequency.capitalize()} series take "
+        f"{_PERIOD_FORMS[frequency]}.",
+        hint=f"Write {frequency} periods as {_PERIOD_FORMS[frequency]}.",
+    )
+
+
+def period_order_key(normalized: str) -> tuple[int, ...]:
+    """Sort key for a period already passed through :func:`normalize_request_period`."""
+    return tuple(int(p) for p in normalized.split("-") if p.isdigit())
 
 
 def full_history_range(frequency: str, today: date | None = None) -> tuple[str, str]:
@@ -134,7 +200,7 @@ def label_to_iso(label: str) -> str | None:
     """Turn a BCRP period label into a sortable ISO-ish string.
 
     ``02.Ene.25`` → ``2025-01-02``, ``Ene.2024`` → ``2024-01``,
-    ``T1.26`` → ``2026-Q1``, ``2024`` → ``2024``. Returns ``None`` when the
+    ``T1.26`` (or English ``Q1.26``) → ``2026-Q1``, ``2024`` → ``2024``. Returns ``None`` when the
     label is in a shape we do not recognise.
     """
     if not label:

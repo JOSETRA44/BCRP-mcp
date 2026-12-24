@@ -5,6 +5,50 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- 16 of the 35 catalog entries described a different series or unit than the
+  code returns (and 2 more were imprecise), checked against the live API on
+  2026-12-24. Among them: `PN00190MM`
+  was sold as liquidity in soles and is liquidity in dollars (millions US$);
+  `PD04721XD` as the Dow Jones index and is its daily % change; `PD04703XD`
+  (zinc) in US$ per tonne and is US cents per pound; `PN03502MQ`, `PN03504MQ`
+  and `PN03505MQ` under each other's names. Every catalog name is now the name
+  BCRP gives the code, with units read off it, and a test holds them to a
+  recorded API answer (plus a live check). The gold price `PD04706XD` no longer
+  answers with data and was replaced by `PD04704XD` (LBMA). The quarterly
+  category is now `money_and_gdp_quarterly` (filtering by `gdp_quarterly` still
+  matches it). Prompts, snapshot description and skill follow.
+- A period that does not fit the series' frequency, or a reversed range, was
+  sent to BCRP, which answers with an empty series, the HTML "unknown code"
+  page, the whole history, or a shorter range (`2024-3` on a daily code meant
+  1 March). It is now refused with a `[usage]` error before any request. A bare
+  year now works at every frequency, which gives `bcrp_get_series_long` a range
+  that fits mixed frequencies.
+- BCRP's CDN sometimes answers a valid code with the HTML page it uses for
+  unknown ones (2 answers in 24 on 2026-12-24); that was reported as "not
+  found". An HTML answer is now asked again twice, briefly, first. A body with
+  no series metadata (`"config": { ] }`, sent for withdrawn codes) is now
+  "not found" instead of "unexpected response".
+- `bcrp_get_series_long` dropped codes that returned nothing without saying
+  so; they are now listed in `skipped`, with the reason, plus a `warning`.
+- MCP tool errors now start with their code (`[not_found]`, `[usage]`,
+  `[network]`, `[rate_limit]`, `[api]`).
+- English answers (`language="ing"`) label quarters `Q1.24`; they were
+  reported as monthly, with `date: null` in the long export.
+- `bcrp_get_latest` with more periods than BCRP's recent window (20 quarters,
+  10 years) returned fewer than asked; it now reads the full history.
+- The client no longer stores the cookies BCRP's CDN sets. Behind a
+  TLS-intercepting proxy that hangs on any Cookie header, every request after
+  the first one of a session timed out.
+- The API guide resource gave a daily URL example (`01-01-2024/...`) that the
+  API answers with only `n.d.`, and described error cases that do not match
+  what the API returns. Unbacked series counts ("8,000+ monthly ...") and the
+  M1/M2 labels were removed. Two CLI help examples were wrong (one mixed
+  frequencies and failed; one called a discontinued CPI series `pbi.csv`).
+
 ## [0.1.1] - 2026-12-17
 
 ### Fixed

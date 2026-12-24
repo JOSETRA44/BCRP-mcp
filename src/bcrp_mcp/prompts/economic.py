@@ -55,7 +55,7 @@ Compara la tasa de referencia con la tasa interbancaria real.
 
 ---
 
-## Paso 3 — Liquidez del sistema (M2 y circulante)
+## Paso 3 — Liquidez del sistema (liquidez total y circulante)
 
 Llama a `bcrp_get_series` con:
 ```json
@@ -67,9 +67,9 @@ Llama a `bcrp_get_series` con:
 ```
 
 **Series:**
-- `PN00196MM` — Liquidez total (M2, millones S/)
-- `PN00178MM` — Circulante (billetes y monedas)
-- `PN00180MM` — Variación % 12 meses de liquidez
+- `PN00196MM` — Liquidez total a tipo de cambio constante (millones S/)
+- `PN00178MM` — Circulante (billetes y monedas, millones S/)
+- `PN00180MM` — Circulante, variación % 12 meses
 
 ---
 
@@ -109,7 +109,7 @@ El tipo de cambio afecta la inflación importada — un sol débil presiona prec
 | Indicador | Señal expansiva | Señal contractiva |
 |-----------|----------------|-------------------|
 | Tasa referencia | Baja o estable | Alta o subiendo |
-| Liquidez M2 | Creciendo rápido | Crecimiento lento |
+| Liquidez total | Creciendo rápido | Crecimiento lento |
 | Crédito privado | Expansión >5% anual | Contracción o <2% |
 | Tipo de cambio | Sol fuerte (bajo TC) | Sol débil (alto TC) |
 
@@ -215,10 +215,10 @@ Un cobre alto fortalece el sol; un petróleo alto lo debilita.
 }}
 ```
 
-- `PN00496MM` — Crédito al sector privado en soles
-- `PN00505MM` — Crédito en MN (soles)
+- `PN00496MM` — Crédito al sector privado en moneda nacional (millones S/)
+- `PN00505MM` — Crédito total al sector privado a tipo de cambio constante (MN + ME, millones S/)
 
-La diferencia indica el crédito en ME (dólares) — proxy de dolarización.
+La diferencia (total − MN) es el crédito en ME (dólares) valorado en soles — proxy de dolarización.
 
 ---
 
@@ -250,7 +250,7 @@ La correlación entre el BVL y el tipo de cambio indica el apetito de riesgo de 
         name="economic_growth_analysis",
         description=(
             "Generate a structured economic growth analysis workflow for Peru using BCRP quarterly and "
-            "monthly data. Covers GDP growth, monetary multiplier, credit expansion, and liquidity trends."
+            "monthly data. Covers nominal GDP growth, money velocity, credit expansion, and liquidity trends."
         ),
     )
     def economic_growth_analysis(
@@ -275,14 +275,14 @@ Llama a `bcrp_get_series` con:
 }}
 ```
 
-- `PN03503MQ` — PBI Nominal variación % trimestral
-- `PN03501MQ` — Liquidez MN variación % trimestral
+- `PN03503MQ` — PBI nominal, variación % promedio
+- `PN03501MQ` — Liquidez MN de las sociedades de depósito, variación % promedio
 
 **Formato de períodos trimestrales:** `YYYY-Q` donde Q = 1 (T1), 2 (T2), 3 (T3), 4 (T4)
 
 ---
 
-## Paso 2 — Multiplicador monetario y velocidad del dinero
+## Paso 2 — Velocidad del dinero, circulante y emisión primaria
 
 ```json
 {{
@@ -292,11 +292,11 @@ Llama a `bcrp_get_series` con:
 }}
 ```
 
-- `PN03504MQ` — Multiplicador monetario var% trimestral
-- `PN03505MQ` — Velocidad del dinero var% trimestral
-- `PN03502MQ` — Emisión primaria var% trimestral
+- `PN03504MQ` — Circulante promedio, variación %
+- `PN03505MQ` — Emisión primaria promedio, variación %
+- `PN03502MQ` — Velocidad de la liquidez MN, variación %
 
-El multiplicador monetario mide cuánto crédito genera cada sol de base monetaria.
+La velocidad mide cuántas veces rota la liquidez en moneda nacional frente al PBI nominal.
 
 ---
 
@@ -324,9 +324,9 @@ El crédito privado lidera el ciclo económico — típicamente cae 2-3 trimestr
 }}
 ```
 
-- `PN00178MM` — Circulante (M0)
-- `PN00190MM` — Liquidez en soles
-- `PN00196MM` — Liquidez total M2
+- `PN00178MM` — Circulante (millones S/)
+- `PN00190MM` — Liquidez en dólares (millones US$; no sumar con las otras dos sin convertir)
+- `PN00196MM` — Liquidez total a tipo de cambio constante (millones S/)
 
 ---
 

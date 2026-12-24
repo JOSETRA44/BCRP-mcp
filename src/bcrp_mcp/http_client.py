@@ -20,6 +20,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import urllib.request
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 
@@ -99,6 +100,20 @@ def proxy_mounts_from_env() -> dict[str, httpx.AsyncBaseTransport | None]:
     return mounts
 
 
+def stateless_cookie_jar() -> CookieJar:
+    """A cookie jar that refuses every cookie.
+
+    BCRPData is a public, stateless API, but its CDN (Imperva) sets session
+    cookies on every answer, and httpx would send them back on the next
+    request. Nothing needs them: the API answers identically without. And some
+    TLS-intercepting egress proxies hang on any request that carries a Cookie
+    header (seen on 2026-12-24: the first request of a session answered, every
+    later one timed out), so a stored cookie turned every second tool call into
+    a timeout.
+    """
+    return CookieJar(policy=DefaultCookiePolicy(allowed_domains=[]))
+
+
 def build_async_client(
     *, timeout: float, headers: dict[str, str]
 ) -> httpx.AsyncClient:
@@ -106,11 +121,13 @@ def build_async_client(
 
     Passing an explicit ``transport`` stops httpx from parsing proxy variables
     itself; ``trust_env`` stays on, so ``SSL_CERT_FILE``/``SSL_CERT_DIR`` keep
-    working exactly as before.
+    working exactly as before. Cookies are never stored: see
+    :func:`stateless_cookie_jar`.
     """
     return httpx.AsyncClient(
         timeout=httpx.Timeout(timeout),
         headers=headers,
+        cookies=stateless_cookie_jar(),
         follow_redirects=True,
         transport=httpx.AsyncHTTPTransport(),
         mounts=proxy_mounts_from_env(),

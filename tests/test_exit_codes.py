@@ -31,6 +31,19 @@ from bcrp_mcp.exceptions import (
 
 from .conftest import make_payload, payload_handler
 
+# Bodies exactly as the live API sent them on 2026-12-24.
+INCAPSULA_PAGE = (
+    '<!DOCTYPE html>\n<html>\n<head><script src="/oly-Almost-That-hane-Sey-a-sleepe-Atter-Macduffe" '
+    'async></script>\n<title></title>\n</head>\n<body>\n<script type="text/javascript" '
+    'src="/_Incapsula_Resource?SWJIYLWA=719d34d31c8e3a6e6fffd425f7e032f3&ns=6&cb=602212030" '
+    "async></script></body>\n</html>\n"
+)
+NO_SERIES_BODY = '{\n"config":\n{\n]\n},\n"periods":\n[\n]\n}\n'
+NO_SERIES_BODY_WITH_PERIODS = (
+    '{\n"config":\n{\n]\n},\n"periods":\n[\n{\n"name":"11.Nov.19",\n"values":[]\n},\n'
+    '{\n"name":"12.Nov.19",\n"values":[]\n}\n]\n}\n'
+)
+
 
 class TestExitCodeTable:
     def test_success_is_exit_zero(self):
@@ -160,6 +173,62 @@ class TestHttpStatusToExitCode:
         with pytest.raises(BCRPNotFoundError) as excinfo:
             await client.fetch(["NOSUCHXX"])
         assert exit_code_for(excinfo.value) == 3
+
+    async def test_a_one_off_html_answer_for_a_valid_code_is_asked_again(self, make_client, monkeypatch):
+        # Live API, 2026-12-24: the CDN's HTML page came back for the valid
+        # PN03503MQ in 2 answers out of 24, and was reported as "not found".
+        monkeypatch.setattr("bcrp_mcp.client.HTML_RETRY_DELAY", 0)
+        answers = iter(
+            [
+                httpx.Response(200, text=INCAPSULA_PAGE),
+                httpx.Response(200, json=make_payload([("T3.26", ["10.6"])])),
+            ]
+        )
+        client = make_client(lambda request: next(answers), max_retries=3)
+        data = await client.fetch(["PN03503MQ"])
+        assert data["periods"]
+
+    async def test_html_on_every_attempt_is_still_not_found(self, make_client, monkeypatch):
+        monkeypatch.setattr("bcrp_mcp.client.HTML_RETRY_DELAY", 0)
+        calls: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(str(request.url))
+            return httpx.Response(200, text=INCAPSULA_PAGE)
+
+        client = make_client(handler, max_retries=3)
+        with pytest.raises(BCRPNotFoundError):
+            await client.fetch(["PN99999MM"])
+        assert len(calls) == 3, "an unknown code should cost two short retries, not the 5xx backoff"
+
+    @pytest.mark.parametrize("body", [NO_SERIES_BODY, NO_SERIES_BODY_WITH_PERIODS])
+    async def test_a_body_without_series_metadata_is_not_found(self, make_client, body):
+        # Live API, 2026-12-24: PM05374BA (no such series) and PD04706XD (the
+        # withdrawn gold price the catalog used to list) answer with this.
+        client = make_client(lambda request: httpx.Response(200, text=body))
+        with pytest.raises(BCRPNotFoundError) as excinfo:
+            await client.fetch(["PD04706XD"])
+        assert exit_code_for(excinfo.value) == 3
+
+    @pytest.mark.parametrize(
+        "code,start,end",
+        [
+            ("PN00196MM", "2024-12", "2024-1"),
+            ("PD04637PD", "06-01-2025", "02-01-2025"),
+            ("PN00196MM", "abc", "def"),
+            ("PN00196MM", "01-01-2024", "31-03-2024"),
+            ("PD04637PD", "2024-1", "2024-3"),
+        ],
+    )
+    async def test_a_range_bcrp_would_answer_wrongly_is_refused_before_any_request(
+        self, make_client, code, start, end
+    ):
+        calls: list[str] = []
+        client = make_client(payload_handler(make_payload(), calls=calls))
+        with pytest.raises(BCRPPeriodError) as excinfo:
+            await client.fetch([code], start, end)
+        assert exit_code_for(excinfo.value) == 2
+        assert calls == []
 
     async def test_a_non_json_body_is_an_api_error(self, make_client):
         def handler(request: httpx.Request) -> httpx.Response:

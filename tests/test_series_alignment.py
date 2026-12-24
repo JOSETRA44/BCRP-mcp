@@ -214,3 +214,24 @@ async def test_garbage_without_a_json_body_is_still_an_api_error(make_client) ->
 def test_client_builds_its_own_settings_when_none_are_given() -> None:
     """The weekly live test does ``BCRPClient()``; that used to be a TypeError."""
     assert BCRPClient()._settings.language in ("esp", "ing")
+
+
+async def test_latest_reaches_past_the_trailing_window_when_asked_for_more(make_client) -> None:
+    """Without a range BCRP serves 20 quarters; n_periods=30 must still give 30.
+
+    Live API, 2026-12-24: bcrp_get_latest(PN03503MQ, n_periods=50) returned 20
+    periods and PM05000AA returned 10, with no warning.
+    """
+    from bcrp_mcp.tools.series import get_latest
+
+    quarters = [f"T{q}.{y:02d}" for y in range(10, 27) for q in range(1, 5)]
+    window = [(label, ["1.0"]) for label in quarters[-20:]]
+    history = [("T1.00", ["n.d."])] + [(label, ["1.0"]) for label in quarters] + [("T4.27", ["n.d."])]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ranged = str(request.url).rstrip("/").split("/")[-1] in ("esp", "ing")
+        return httpx.Response(200, json=make_payload(history if ranged else window))
+
+    result = await get_latest(make_client(handler), ["PN03503MQ"], 30)
+    assert result["count"] == 30
+    assert result["last_period"] == quarters[-1], "the trailing n.d. padding must not count"

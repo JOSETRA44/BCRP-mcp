@@ -19,11 +19,10 @@ import asyncio
 from typing import Annotated, Any, AsyncIterator, Callable
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BCRPClient
-from ..exceptions import BCRPAPIError, BCRPNotFoundError, BCRPValidationError
+from ..exceptions import BCRPAPIError, BCRPError, BCRPNotFoundError, BCRPValidationError, error_code_for, mcp_error
 from ..formatters import format_series_response, trim_padding
 from ..periods import frequency_from_code, full_history_range, label_to_iso
 from .series import get_series
@@ -100,12 +99,15 @@ async def iter_series_long(
     concurrency: int = 4,
     max_rows: int | None = DEFAULT_MAX_ROWS,
     on_progress: ProgressFn | None = None,
+    skipped: list[dict[str, str]] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream ``{series_code, period, date, value}`` rows for many series.
 
     Codes may mix frequencies freely. Rows arrive grouped by code in the order
     the codes were given, while the fetches themselves run ``concurrency``-wide,
-    so a 30-series harvest is not 30 sequential round trips.
+    so a 30-series harvest is not 30 sequential round trips. With
+    ``skip_missing``, every code left out is appended to ``skipped`` (when
+    given) with the reason, so a caller can say which series are missing.
     """
     if not series_codes:
         raise BCRPValidationError("Provide at least one series code.")
@@ -133,6 +135,10 @@ async def iter_series_long(
             except (BCRPNotFoundError, BCRPAPIError) as exc:
                 if not skip_missing:
                     raise
+                if skipped is not None:
+                    skipped.append(
+                        {"series_code": code.upper(), "error": error_code_for(exc), "message": str(exc)}
+                    )
                 if on_progress:
                     on_progress(f"skipped {code}: {exc}")
                 continue
@@ -174,6 +180,7 @@ async def get_series_long(
     skip_missing: bool = False,
 ) -> dict:
     """Buffered form of :func:`iter_series_long`, for MCP tool callers."""
+    skipped: list[dict[str, str]] = []
     rows = [
         row
         async for row in iter_series_long(
@@ -185,10 +192,11 @@ async def get_series_long(
             all_history=all_history,
             skip_missing=skip_missing,
             max_rows=max_rows,
+            skipped=skipped,
         )
     ]
     codes_seen = sorted({r["series_code"] for r in rows})
-    return {
+    result: dict[str, Any] = {
         "columns": ["series_code", "period", "date", "value"],
         "count": len(rows),
         "series_codes": codes_seen,
@@ -199,6 +207,13 @@ async def get_series_long(
             "for a wide table; 'date' is an ISO-sortable rendering of 'period'."
         ),
     }
+    if skipped:
+        result["skipped"] = skipped
+        result["warning"] = (
+            f"{len(skipped)} of {len(series_codes)} series returned nothing and are not in "
+            "'rows': see 'skipped' for the reason of each."
+        )
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +232,11 @@ def register_bulk_tools(mcp: FastMCP, client: BCRPClient) -> None:
             "code→value mapping is always correct.\n\n"
             "Returns `rows` of `{series_code, period, date, value}`. `date` is an\n"
             "ISO-sortable rendering of BCRP's human period label. Missing observations\n"
-            "are omitted rather than emitted as nulls.\n\n"
+            "are omitted rather than emitted as nulls. A code that returns nothing (unknown,\n"
+            "withdrawn) does not fail the call: it is listed in `skipped` with the reason.\n\n"
+            "For one range across mixed frequencies use bare years (`2020` to `2024`): a\n"
+            "monthly `2024-1` or a daily `01-01-2024` fits only some of the codes and is\n"
+            "refused with a `[usage]` error.\n\n"
             "Set `all_history=true` to pull each series' entire published history "
             "(bounded by `max_rows`)."
         ),
@@ -233,7 +252,13 @@ def register_bulk_tools(mcp: FastMCP, client: BCRPClient) -> None:
         ],
         start_period: Annotated[
             str | None,
-            Field(default=None, description="Start of range (Daily DD-MM-YYYY, Monthly/Quarterly YYYY-M)."),
+            Field(
+                default=None,
+                description=(
+                    "Start of range (Daily DD-MM-YYYY, Monthly/Quarterly YYYY-M, Annual YYYY). "
+                    "Use a bare YYYY when the codes mix frequencies."
+                ),
+            ),
         ] = None,
         end_period: Annotated[
             str | None,
@@ -263,7 +288,5 @@ def register_bulk_tools(mcp: FastMCP, client: BCRPClient) -> None:
                 max_rows=max_rows,
                 skip_missing=True,
             )
-        except BCRPValidationError as exc:
-            raise ToolError(str(exc)) from exc
-        except (BCRPNotFoundError, BCRPAPIError) as exc:
-            raise ToolError(str(exc)) from exc
+        except BCRPError as exc:
+            raise mcp_error(exc) from exc
